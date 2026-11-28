@@ -12,7 +12,7 @@
 //! one's view-space depth, as a `u32` that sorts like the float, and its
 //! index. It also records where each cluster's kept splats went and how many
 //! there are. The size pass reads how many were kept: the length they sort
-//! at and the draw's instance count.
+//! at and the draw's arguments.
 //!
 //! A least-significant-digit radix sort then orders the (key, index) pairs,
 //! [`DIGIT_BITS`] bits of the key at a time, between two pairs of buffers.
@@ -58,7 +58,10 @@ pub const TILE: u32 = 2048;
 /// Clusters one tile of the first pass reads (the shader's constant).
 #[cfg(test)]
 const TILE_CLUSTERS: u32 = TILE / WORKGROUP;
+/// Splats each instance of the engine's splat draw takes ([`SplatInstance::draw`]).
+pub const QUADS_PER_INSTANCE: u32 = 256;
 const _: () = assert!(CLUSTER as u32 == WORKGROUP, "one workgroup per cluster");
+const _: () = assert!(4 * QUADS_PER_INSTANCE <= 1 << 16, "corners fit u16 indices");
 const _: () = assert!(RADIX == WORKGROUP, "one invocation per digit");
 const _: () = assert!(
     super::MAX_SPLATS.div_ceil(TILE as usize) <= 65_535,
@@ -198,6 +201,8 @@ pub struct SplatSorter {
     /// Each pass's digit shift, `step_stride` bytes apart.
     steps: wgpu::Buffer,
     step_stride: u32,
+    /// The engine's splat draw's index buffer (`quad_indices`).
+    quad_indices: wgpu::Buffer,
 }
 
 impl SplatSorter {
@@ -268,6 +273,11 @@ impl SplatSorter {
             contents: &steps,
             usage: wgpu::BufferUsages::UNIFORM,
         });
+        let quad_indices = device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
+            label: Some("Splat quad indices"),
+            contents: bytemuck::cast_slice(&quad_indices()),
+            usage: wgpu::BufferUsages::INDEX,
+        });
         Self {
             keys: pipeline(&cull_layout, "compute_keys"),
             size: pipeline(&cull_layout, "size_sort"),
@@ -279,6 +289,7 @@ impl SplatSorter {
             passes,
             steps,
             step_stride,
+            quad_indices,
         }
     }
 
@@ -321,11 +332,11 @@ impl SplatSorter {
             usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
             mapped_at_creation: false,
         });
-        // The shader's CullState, ending with the draw's indirect arguments.
+        // The shader's CullState, ending with the draws' indirect arguments.
         // Buffers start zeroed: no splats kept, nothing to draw.
         let state = device.create_buffer(&wgpu::BufferDescriptor {
             label: Some("Splat cull state"),
-            size: DRAW_ARGS_OFFSET + 16,
+            size: QUAD_ARGS_OFFSET + 20,
             usage: wgpu::BufferUsages::STORAGE
                 | wgpu::BufferUsages::INDIRECT
                 | wgpu::BufferUsages::COPY_SRC,
@@ -388,6 +399,7 @@ impl SplatSorter {
             colors,
             uniforms,
             state,
+            quad_indices: self.quad_indices.clone(),
             cull,
             radix,
             written: None,
@@ -419,8 +431,19 @@ impl SplatSorter {
     }
 }
 
-/// Where the draw's indirect arguments start in an instance's cull state.
+/// Where the per-splat draw's indirect arguments start in an instance's
+/// cull state, and the engine's draw's indexed ones.
 const DRAW_ARGS_OFFSET: u64 = 16;
+const QUAD_ARGS_OFFSET: u64 = 32;
+
+/// The engine's splat draw's indices: splat q of an instance is a quad of
+/// corners (vertex indices) 4q to 4q + 3, drawn as the triangles (0, 1, 2)
+/// and (0, 2, 3) of its corners.
+fn quad_indices() -> Vec<u16> {
+    (0..QUADS_PER_INSTANCE as u16)
+        .flat_map(|q| [0, 1, 2, 0, 2, 3].map(|corner| 4 * q + corner))
+        .collect()
+}
 
 /// One entity's sort state and draw uniforms.
 pub struct SplatInstance {
@@ -441,9 +464,11 @@ pub struct SplatInstance {
     pub colors: wgpu::Buffer,
     /// [`InstanceUniforms`]: the draw reads the model matrix from here.
     pub uniforms: wgpu::Buffer,
-    /// The cull's count of splats kept, and the draw's indirect arguments:
-    /// 6 vertices, one instance per splat in view.
+    /// The cull's count of splats kept, and the indirect arguments of both
+    /// draws ([`Self::draw`], [`Self::draw_per_splat`]).
     state: wgpu::Buffer,
+    /// [`quad_indices`], shared by the sorter's instances.
+    quad_indices: wgpu::Buffer,
     /// The keys and size passes' bind group.
     cull: wgpu::BindGroup,
     /// The radix passes' bind groups: from the draw's buffers to the others,
@@ -456,7 +481,8 @@ pub struct SplatInstance {
 impl SplatInstance {
     /// The splat pass's per-entity bind group (`layout` is the splat
     /// pipeline's group 1): `splat`'s data, the sorted indices, the instance
-    /// uniforms and this view's colours.
+    /// uniforms, this view's colours and the cull state, which says how many
+    /// of the indices to draw.
     pub fn draw_bind_group(
         &self,
         device: &wgpu::Device,
@@ -483,12 +509,28 @@ impl SplatInstance {
                     binding: 3,
                     resource: self.colors.as_entire_binding(),
                 },
+                wgpu::BindGroupEntry {
+                    binding: 4,
+                    resource: self.state.as_entire_binding(),
+                },
             ],
         })
     }
 
-    /// Draw the splats in view, as many as the last sort kept.
+    /// Draw the splats in view, as many as the last sort kept, for the
+    /// engine's splat shader: each instance takes the next
+    /// [`QUADS_PER_INSTANCE`] sorted splats, splat q of them a quad of
+    /// corners 4q to 4q + 3 ([`quad_indices`]); the last instance's quads
+    /// past the splats in view are the shader's to drop. A few large
+    /// instances cost far less than one small instance per splat.
     pub fn draw(&self, pass: &mut wgpu::RenderPass<'_>) {
+        pass.set_index_buffer(self.quad_indices.slice(..), wgpu::IndexFormat::Uint16);
+        pass.draw_indexed_indirect(&self.state, QUAD_ARGS_OFFSET);
+    }
+
+    /// Draw the splats in view as a project's own splat shader expects:
+    /// one instance per sorted splat, 6 vertices (two triangles) each.
+    pub fn draw_per_splat(&self, pass: &mut wgpu::RenderPass<'_>) {
         pass.draw_indirect(&self.state, DRAW_ARGS_OFFSET);
     }
 
@@ -560,9 +602,12 @@ struct CullState {
     sorted_count: u32,
     sorted_tiles: u32,
     _pad: u32,
-    // The draw's indirect arguments: vertex count, instance count, first
-    // vertex, first instance.
+    // The per-splat draw's indirect arguments: vertex count, instance
+    // count, first vertex, first instance.
     draw: array<u32, 4>,
+    // The engine's draw's: index count, instance count, first index, base
+    // vertex, first instance.
+    quads: array<u32, 5>,
 };
 
 @group(0) @binding(0) var<storage, read> splats: array<GaussianSplat>;
@@ -595,6 +640,8 @@ const TILE: u32 = 2048u;
 const TILE_CLUSTERS: u32 = 8u;
 // Bits of a local sort entry that hold the pair's place in its tile.
 const PLACE_BITS: u32 = 11u;
+// Splats per instance of the engine's draw (the splat render shader's).
+const QUADS_PER_INSTANCE: u32 = 256u;
 // The draw's limits (the splat render shader's).
 const MIN_ALPHA: f32 = 0.0039215686; // 1 / 255
 const MAX_ALPHA: f32 = 0.99;
@@ -794,6 +841,11 @@ fn size_sort() {
     state.draw[1] = kept;
     state.draw[2] = 0u;
     state.draw[3] = 0u;
+    state.quads[0] = 6u * QUADS_PER_INSTANCE;
+    state.quads[1] = (kept + QUADS_PER_INSTANCE - 1u) / QUADS_PER_INSTANCE;
+    state.quads[2] = 0u;
+    state.quads[3] = 0u;
+    state.quads[4] = 0u;
     // Ready for the next sort.
     atomicStore(&state.kept, 0u);
 }
@@ -1355,8 +1407,29 @@ mod tests {
             format!("const TILE: u32 = {TILE}u;"),
             format!("const TILE_CLUSTERS: u32 = {TILE_CLUSTERS}u;"),
             format!("const PLACE_BITS: u32 = {}u;", TILE.trailing_zeros()),
+            format!("const QUADS_PER_INSTANCE: u32 = {QUADS_PER_INSTANCE}u;"),
         ] {
             assert!(SORT_WGSL.contains(&constant), "{constant}");
+        }
+        // The draw's too.
+        let quads = format!("const QUADS_PER_INSTANCE: u32 = {QUADS_PER_INSTANCE}u;");
+        assert!(crate::shader::get_splat_render_wgsl().contains(&quads));
+    }
+
+    /// The engine's draw makes each splat's quad of the same two triangles,
+    /// corners in the same order, as the per-splat draw's 6 vertices: (-1,
+    /// -1), (1, -1), (1, 1), then (-1, -1), (1, 1), (-1, 1).
+    #[test]
+    fn quad_indices_draw_the_per_splat_triangles() {
+        let corners = [[-1, -1], [1, -1], [1, 1], [-1, 1]];
+        let per_splat = [[-1, -1], [1, -1], [1, 1], [-1, -1], [1, 1], [-1, 1]];
+        let indices = quad_indices();
+        assert_eq!(indices.len() as u32, 6 * QUADS_PER_INSTANCE);
+        for (q, quad) in indices.chunks(6).enumerate() {
+            for (vertex, &index) in quad.iter().enumerate() {
+                assert_eq!(usize::from(index) / 4, q, "quad {q} uses its own corners");
+                assert_eq!(corners[usize::from(index) % 4], per_splat[vertex]);
+            }
         }
     }
 
@@ -1485,8 +1558,15 @@ mod tests {
         .unwrap()
     }
 
+    /// Both draws' indirect arguments for `kept` splats in view: the per-splat
+    /// draw's, then the engine's.
+    fn draw_args(kept: u32) -> Vec<u32> {
+        let batches = kept.div_ceil(QUADS_PER_INSTANCE);
+        vec![6, kept, 0, 0, 6 * QUADS_PER_INSTANCE, batches, 0, 0, 0]
+    }
+
     /// Cull and sort `instance` once; the sorted indices of the splats kept
-    /// (in upload order) and the draw's arguments.
+    /// (in upload order) and both draws' arguments (`draw_args`).
     fn run(
         device: &wgpu::Device,
         queue: &wgpu::Queue,
@@ -1541,7 +1621,7 @@ mod tests {
                 model,
                 straight_ahead,
             );
-            assert_eq!(draw, [6, count as u32, 0, 0], "count {count}: all in view");
+            assert_eq!(draw, draw_args(count as u32), "count {count}: all in view");
             assert!(!instance.update(&queue, model, straight_ahead), "unchanged");
             let reference = reference_order(&uploaded, model);
             let first = sorted.iter().zip(&reference).position(|(a, b)| a != b);
@@ -1639,7 +1719,7 @@ mod tests {
         let (sorted, draw) = run(&device, &queue, &sorter, &mut instance, model, looking);
         let check = |sorted: &[u32], draw: &[u32]| {
             let kept = draw[1] as usize;
-            assert_eq!(draw, [6, kept as u32, 0, 0]);
+            assert_eq!(draw, draw_args(kept as u32));
             assert_eq!(sorted.len(), kept);
             let mut is_kept = vec![false; count];
             sorted.iter().for_each(|&s| is_kept[s as usize] = true);
@@ -1681,7 +1761,7 @@ mod tests {
         let away = camera(Vec3::new(1.0, 2.0, 3.0), Vec3::new(1.0, 2.0, 3.0) - Vec3::Z);
         let far_off = Mat4::from_translation(Vec3::new(0.0, 0.0, 500.0));
         let (none, draw) = run(&device, &queue, &sorter, &mut instance, far_off, away);
-        assert_eq!((none.len(), draw), (0, vec![6, 0, 0, 0]));
+        assert_eq!((none.len(), draw), (0, draw_args(0)));
 
         // And back: the count starts from zero each sort.
         let (again, draw) = run(&device, &queue, &sorter, &mut instance, model, looking);

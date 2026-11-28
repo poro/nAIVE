@@ -989,6 +989,11 @@ fn fs_main(in: VertexOutput) -> @location(0) vec4<f32> {
 /// Those colours are sRGB display values, as 3DGS trains them; the draw
 /// converts them to linear light for the HDR target, which is tonemapped and
 /// encoded back to sRGB at the end like everything else.
+///
+/// Each instance draws the next `QUADS_PER_INSTANCE` sorted splats, a quad
+/// of 4 corners each from a shared index buffer (`SplatInstance::draw`).
+/// One instance of 6 vertices per splat made the pass up to a third slower
+/// on Metal.
 pub fn get_splat_render_wgsl() -> String {
     r#"
 struct CameraUniform {
@@ -1034,6 +1039,13 @@ struct InstanceUniforms {
 // Each splat's colour for this view, written by the sort: sRGB, in [0, 1].
 @group(1) @binding(3) var<storage, read> colors: array<vec4<f32>>;
 
+// The start of the sort's cull state: how many of `sorted_indices` to draw.
+struct SortedCount {
+    _kept: u32,
+    sorted_count: u32,
+};
+@group(1) @binding(4) var<storage, read> sorted: SortedCount;
+
 struct VertexOutput {
     @builtin(position) clip_position: vec4<f32>,
     // The fragment's offset from the splat's centre, in units where the
@@ -1049,6 +1061,9 @@ const MAX_ALPHA: f32 = 0.99;
 const LOW_PASS: f32 = 0.3;
 // The largest ellipse axis drawn, in pixels.
 const MAX_AXIS: f32 = 4096.0;
+// Splats per instance (splat::sort::QUADS_PER_INSTANCE). Splat q of an
+// instance is the quad of vertex indices 4q to 4q + 3.
+const QUADS_PER_INSTANCE: u32 = 256u;
 
 // Rotation matrix from a unit quaternion in 3DGS order (w, x, y, z).
 fn quat_to_mat3(q: vec4<f32>) -> mat3x3<f32> {
@@ -1084,7 +1099,12 @@ fn vs_main(
     @builtin(instance_index) instance_index: u32,
     @builtin(vertex_index) vertex_index: u32,
 ) -> VertexOutput {
-    let splat_index = sorted_indices[instance_index];
+    let slot = instance_index * QUADS_PER_INSTANCE + (vertex_index >> 2u);
+    // The last instance runs past the splats in view.
+    if slot >= sorted.sorted_count {
+        return dropped();
+    }
+    let splat_index = sorted_indices[slot];
     let splat = splats[splat_index];
     let opacity = min(splat.opacity, MAX_ALPHA);
     if opacity < MIN_ALPHA {
@@ -1140,15 +1160,14 @@ fn vs_main(
 
     // Stop where opacity * exp(-|q|^2) reaches 1/255.
     let extent = sqrt(log(opacity / MIN_ALPHA));
-    var corners = array<vec2<f32>, 6>(
+    // Drawn as the triangles (0, 1, 2) and (0, 2, 3).
+    var corners = array<vec2<f32>, 4>(
         vec2<f32>(-1.0, -1.0),
         vec2<f32>( 1.0, -1.0),
         vec2<f32>( 1.0,  1.0),
-        vec2<f32>(-1.0, -1.0),
-        vec2<f32>( 1.0,  1.0),
         vec2<f32>(-1.0,  1.0),
     );
-    let corner = corners[vertex_index] * extent;
+    let corner = corners[vertex_index & 3u] * extent;
     let offset_pixels = corner.x * major + corner.y * minor;
     let offset_ndc = offset_pixels / (0.5 * camera.viewport_size);
 

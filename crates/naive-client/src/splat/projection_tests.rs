@@ -150,11 +150,44 @@ fn render(
     camera: &Camera,
     eye: &Transform,
 ) -> (Image, CameraUniform) {
+    let shader = crate::shader::get_splat_render_wgsl();
+    render_with(
+        device,
+        queue,
+        splats,
+        model,
+        camera,
+        eye,
+        &shader,
+        Draw::Batches,
+    )
+}
+
+/// How the draw runs: the engine's draw for its own shader, or the one a
+/// project's splat shader gets.
+#[derive(Clone, Copy)]
+enum Draw {
+    Batches,
+    PerSplat,
+}
+
+/// [`render`] with `shader`, drawn the `draw` way.
+#[allow(clippy::too_many_arguments)]
+fn render_with(
+    device: &wgpu::Device,
+    queue: &wgpu::Queue,
+    splats: Vec<SplatPoint>,
+    model: Mat4,
+    camera: &Camera,
+    eye: &Transform,
+    shader: &str,
+    draw: Draw,
+) -> (Image, CameraUniform) {
     let mut camera_state = CameraState::new(device);
     camera_state.update(queue, camera, eye, WIDTH, HEIGHT);
     let (layout, pipeline) = crate::pipeline::compiler::create_splat_pipeline(
         device,
-        &crate::shader::get_splat_render_wgsl(),
+        shader,
         &["splat_color".to_string()],
         None,
         &HashMap::new(),
@@ -223,7 +256,10 @@ fn render(
         pass.set_pipeline(&pipeline);
         pass.set_bind_group(0, &camera_state.bind_group, &[]);
         pass.set_bind_group(1, &instance.draw_bind_group(device, &layout, &splat), &[]);
-        instance.draw(&mut pass);
+        match draw {
+            Draw::Batches => instance.draw(&mut pass),
+            Draw::PerSplat => instance.draw_per_splat(&mut pass),
+        }
     }
     encoder.copy_texture_to_buffer(
         target.as_image_copy(),
@@ -478,4 +514,90 @@ fn gpu_splat_projection_matches_the_3dgs_reference() {
             expected[i][c]
         );
     }
+}
+
+/// The engine's splat shader written as a project's would be, for one
+/// instance per sorted splat of 6 vertices: as it was before it drew splats
+/// in batches.
+fn per_splat_shader() -> String {
+    let batched = crate::shader::get_splat_render_wgsl();
+    let edits = [
+        (
+            "    let slot = instance_index * QUADS_PER_INSTANCE + (vertex_index >> 2u);\n    \
+             // The last instance runs past the splats in view.\n    \
+             if slot >= sorted.sorted_count {\n        return dropped();\n    }\n",
+            "    let slot = instance_index;\n",
+        ),
+        (
+            "array<vec2<f32>, 4>(\n        vec2<f32>(-1.0, -1.0),\n        \
+             vec2<f32>( 1.0, -1.0),\n        vec2<f32>( 1.0,  1.0),\n",
+            "array<vec2<f32>, 6>(\n        vec2<f32>(-1.0, -1.0),\n        \
+             vec2<f32>( 1.0, -1.0),\n        vec2<f32>( 1.0,  1.0),\n        \
+             vec2<f32>(-1.0, -1.0),\n        vec2<f32>( 1.0,  1.0),\n",
+        ),
+        ("corners[vertex_index & 3u]", "corners[vertex_index]"),
+    ];
+    edits.iter().fold(batched, |shader, (from, to)| {
+        assert!(shader.contains(from), "the splat shader has {from:?}");
+        shader.replace(from, to)
+    })
+}
+
+/// A cloud of more splats than one batch holds, some out of view, behind
+/// the camera or too faint, draws the same image, bit for bit, in batches as
+/// one instance per splat: each batch quad is the same two triangles, and
+/// the last batch's quads past the splats in view draw nothing. So a
+/// project's own splat shader, drawn one instance per splat, still works.
+#[test]
+#[ignore = "needs a GPU"]
+fn gpu_splat_batches_draw_like_one_instance_per_splat() {
+    let (device, queue) = gpu();
+    let camera = Camera {
+        fov_degrees: 60.0,
+        ..Default::default()
+    };
+    let mut state = 7u64;
+    let mut next = move || {
+        state = state
+            .wrapping_mul(6364136223846793005)
+            .wrapping_add(1442695040888963407);
+        (state >> 40) as f32 / (1u64 << 24) as f32
+    };
+    let count = 3 * super::sort::QUADS_PER_INSTANCE as usize + 77;
+    let splats: Vec<SplatPoint> = (0..count)
+        .map(|n| SplatPoint {
+            position: [next() * 8.0 - 4.0, next() * 6.0 - 3.0, next() * 12.0 - 6.0],
+            opacity: if n % 13 == 0 { 0.002 } else { next() },
+            scale: [next() * 0.2, next() * 0.2, next() * 0.2],
+            rotation: [next(), next() - 0.5, next() - 0.5, next() - 0.5],
+            sh_dc: [next(), next(), next()],
+        })
+        .collect();
+    let front = eye(Vec3::new(0.0, 0.0, 5.0), Vec3::ZERO);
+    let draw = |shader: &str, draw| {
+        render_with(
+            &device,
+            &queue,
+            splats.clone(),
+            Mat4::IDENTITY,
+            &camera,
+            &front,
+            shader,
+            draw,
+        )
+        .0
+    };
+    let batched = draw(&crate::shader::get_splat_render_wgsl(), Draw::Batches);
+    let per_splat = draw(&per_splat_shader(), Draw::PerSplat);
+    let covered = batched.iter().filter(|p| p[3] > 0.01).count();
+    assert!(
+        covered > (WIDTH * HEIGHT / 4) as usize,
+        "the cloud covers {covered} pixels"
+    );
+    let differ = batched
+        .iter()
+        .zip(&per_splat)
+        .filter(|(a, b)| a != b)
+        .count();
+    assert_eq!(differ, 0, "pixels that differ between the draws");
 }
