@@ -113,6 +113,13 @@ impl CompiledPass {
     pub(crate) fn fullscreen_role(&self) -> shader_source::FullscreenRole {
         shader_source::fullscreen_role(self.shader_path.to_str().unwrap_or_default(), &self.name)
     }
+
+    /// Whether a splat pass runs the engine's splat shader, which draws many
+    /// splats per instance (`SplatInstance::draw`); a project's own splat
+    /// shader is drawn one instance per splat (`SplatInstance::draw_per_splat`).
+    pub(crate) fn draws_splats_in_batches(&self) -> bool {
+        self.shader_path.as_os_str() == "builtin:gaussian_splat"
+    }
 }
 
 // ---------------------------------------------------------------------------

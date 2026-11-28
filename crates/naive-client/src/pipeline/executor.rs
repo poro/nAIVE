@@ -866,8 +866,11 @@ fn execute_splat_pass(
 
             let splat_bind_group = instance.draw_bind_group(device, splat_layout, gpu_splat);
             render_pass.set_bind_group(1, &splat_bind_group, &[]);
-            // 6 vertices per quad, one instance per splat in view.
-            instance.draw(&mut render_pass);
+            if pass.draws_splats_in_batches() {
+                instance.draw(&mut render_pass);
+            } else {
+                instance.draw_per_splat(&mut render_pass);
+            }
         }
     }
 }

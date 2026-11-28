@@ -549,8 +549,9 @@ pub(crate) fn create_splat_pipeline(
     });
 
     // Group 1: splat data, sorted indices, the entity's instance uniforms
-    // (world matrix) and its splats' colours for this view, bound per entity
-    // at render time. A project splat shader may leave out bindings 2 and 3.
+    // (world matrix), its splats' colours for this view and the sort's cull
+    // state (how many indices to draw), bound per entity at render time. A
+    // project splat shader may leave out bindings 2 to 4.
     let splat_data_layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
         label: Some("Splat Data Bind Group Layout"),
         entries: &[
@@ -586,6 +587,16 @@ pub(crate) fn create_splat_pipeline(
             },
             wgpu::BindGroupLayoutEntry {
                 binding: 3,
+                visibility: wgpu::ShaderStages::VERTEX,
+                ty: wgpu::BindingType::Buffer {
+                    ty: wgpu::BufferBindingType::Storage { read_only: true },
+                    has_dynamic_offset: false,
+                    min_binding_size: None,
+                },
+                count: None,
+            },
+            wgpu::BindGroupLayoutEntry {
+                binding: 4,
                 visibility: wgpu::ShaderStages::VERTEX,
                 ty: wgpu::BindingType::Buffer {
                     ty: wgpu::BufferBindingType::Storage { read_only: true },
