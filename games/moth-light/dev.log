@@ -1,0 +1,69 @@
+# Dev Log — Lamp Against the Moths
+
+## Engine Version
+nAIVE v0.1.26 (Homebrew build), macOS, Apple M4 Max
+
+## Game Type
+Swarm defence: three waves of moths (1,500, 4,000 and 10,000 members of one
+`gpu_swarm`) fly at a lighthouse lamp; the keeper sweeps a beam and drops
+flares.
+
+## Agent
+Claude (Opus 5.5) in Claude Code, working alone; engine driven over the
+command socket.
+
+## Date
+2026-11-28, 11:23 to 11:35 PM Arizona time.
+
+---
+
+## What Worked Well
+- `gpu_swarm` from YAML plus five Lua calls (`swarm.spawn`, `damage_line`,
+  `damage_sphere`, `alive`, and the `swarm.kills` / `swarm.cleared` events)
+  is the whole game. Members find their way around the tower's collider and
+  pile up at its foot.
+- `attack_damage` on the swarm and `health` on the lamp: moths at the tower
+  wear the lamp down with no game code; `on_death` ends the game.
+- Headless, the swarm runs on the CPU and the tests are fast: seven tests,
+  46 seconds of game time, including 15,500 kills, in under half a second
+  of wall time.
+- `swarm.damage_sphere` from the test VM is a good lever: tests can clear a
+  wave without simulating a player.
+- Looks good with no art: 10,000 emissive cubes streaming in from six
+  directions at night.
+
+## Pain Points
+- **`get_game_value` returns `true` for strings** (and tables), not just
+  for booleans. A test that waited for `game.state ~= "fighting"` passed at
+  once, because `true ~= "fighting"`. Only numbers and booleans come back.
+- **`swarm.kills` counts arrive as floats**, so a HUD that concatenates the
+  running total shows "6037.0". Floor them.
+- **`damage_line` / `damage_sphere` damage is per call.** Calling it every
+  frame makes the beam's damage depend on the frame rate; the game scales
+  it by `dt` itself. A damage-per-second form would avoid the trap.
+- Members can't be read from Lua (by design: they live on the GPU), so a
+  bot can't aim at the nearest moth. The test bot sweeps the beam instead.
+- As in the earlier games, the engine window has to be on screen for the
+  HUD in `capture_frame` to be current; one `benchmark` frame before each
+  capture works around it.
+
+## Workarounds
+- Beam damage = damage per second x dt.
+- Tests follow `game.wave` / `game.won` and events, never strings.
+
+## Missing Features
+- `get_game_value` for strings and tables.
+- A per-second option for the swarm damage volumes.
+
+## Performance Notes
+- `benchmark`, 600 frames offscreen at 2560x1440: 999-1,057 fps with
+  1,500 moths, 1,001-1,011 fps with 10,000 (extra spawned over the socket
+  for the measurement). The swarm compute pass took 0.02-0.05 ms of GPU time.
+
+## Overall Rating
+Rating: 4/5
+Notes: The swarm API made a 10,000-enemy game small. The surprises were in
+the test helpers, not the swarm.
+
+
+## Submitted: 2026-11-28 22:34 — https://github.com/poro/nAIVE/issues/90
