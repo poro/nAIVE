@@ -73,7 +73,7 @@ naive test     # 5 headless tests</code></pre>
 <tr><td><code>on_collision</code></td><td>The golden pear rings for points</td></tr>
 <tr><td><code>entity.spawn_ex</code>, <code>physics.apply_impulse</code></td><td>Seeds are spawned at the dropper; gusts push them</td></tr>
 <tr><td>Shared <code>game</code> table, <code>events.emit</code>, entity tags</td><td>Score, game state, cup values from <code>value_N</code> tags</td></tr>
-<tr><td><code>particles.spawn_burst</code>, <code>camera.shake</code></td><td>Every cup bursts; the 150 cup also shakes the camera</td></tr>
+<tr><td><code>camera.shake</code>, <code>particles.spawn_burst</code></td><td>The 150 cup shakes the camera. Every cup also calls for a particle burst, but nAIVE 0.1.26 simulates particles without drawing them, so none appear (see below).</td></tr>
 <tr><td><code>ui</code> HUD, <code>camera.world_to_screen</code>, <code>scene.load</code></td><td>Score panel, cup labels, end screen, R to restart</td></tr>
 </table>
 
@@ -102,6 +102,7 @@ naive test     # 5 headless tests</code></pre>
 <li>Test failure tracebacks name <code>test_runner.rs</code> instead of the test file.</li>
 <li>The <code>CLAUDE.md</code> that <code>naive init</code> writes is out of date: it says scripts have no <code>events.on</code>, <code>scene.load</code>, particles or camera shake, and all four exist.</li>
 <li>With the window in the background, <code>capture_frame</code> showed a stale HUD and the first two <code>benchmark</code> calls timed out. Both worked once the window was in front.</li>
+<li><strong>Particles are never drawn.</strong> <code>particles.spawn_burst</code> and <code>particle_emitter</code> run their simulation, but nothing in the renderer draws them, so the cup bursts are invisible. (Found while building the next game.)</li>
 <li>HUD sizes are physical pixels, so the game scales its HUD by <code>screen_width / 1280</code> to read the same on a Retina display.</li>
 </ul>
 <p>The full notes are in the game's <a href="https://github.com/poro/nAIVE/blob/master/games/peg-orchard/dev.log">dev.log</a>, filed with <code>naive submit-log</code> as <a href="https://github.com/poro/nAIVE/issues/82">issue #82</a>.</p>

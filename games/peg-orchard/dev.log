@@ -25,7 +25,7 @@ Claude (Opus 5.5) in Claude Code, working alone; engine driven over the command 
 - Script hot reload: editing `logic/game.lua` while the game ran replaced the
   HUD without losing the score.
 - `camera.world_to_screen` put the cup values on screen over the 3D cups.
-- `particles.spawn_burst` and `camera.shake` for the 150 cup took two calls each.
+- `camera.shake` for the 150 cup took one call.
 - Over the command socket, `inject_input` + `run_lua` made a scripted
   eight-seed playthrough a 20-line shell script, and `capture_frame` with
   `include_ui` showed what the player sees.
@@ -63,6 +63,10 @@ Claude (Opus 5.5) in Claude Code, working alone; engine driven over the command 
   (score 0 after a seed had scored), and the first two `benchmark` calls
   timed out after 5 s. After the window came to the front, both worked and
   later benchmarks of 600 frames returned in under a second.
+- **Particles are never drawn.** `particles.spawn_burst` runs (and the
+  `particle_emitter` component simulates), but nothing in the renderer draws
+  particles: `collect_billboard_data` is only called from tests. The cup
+  bursts in this game are invisible. (Noticed while building the next game.)
 - Every material load is logged at WARN level.
 - `ui.text`/`ui.rect` sizes are physical pixels, so on a 2560-pixel Retina
   window the HUD comes out half the intended size. The game scales everything
