@@ -826,7 +826,8 @@ fn tile_ranges(@builtin(global_invocation_id) id: vec3<u32>) {
 "#
 );
 
-/// The raster: one workgroup per screen tile, one invocation per pixel.
+/// The raster: one workgroup per screen tile, each invocation a column of
+/// four of its pixels.
 pub const RASTER_WGSL: &str = concat!(
     common_wgsl!(),
     projection_wgsl!(),
@@ -1030,6 +1031,8 @@ mod tests {
             super::super::sort::QUADS_PER_INSTANCE
         )));
         assert!(RASTER_WGSL.contains(&format!("const BATCH: u32 = {BATCH}u;")));
+        assert!(RASTER_WGSL.contains(&format!("const THREADS: u32 = {RASTER_THREADS}u;")));
+        assert!(RASTER_WGSL.contains(&format!("@workgroup_size({RASTER_THREADS})")));
         assert!(RASTER_WGSL.contains(&format!(
             "const MIN_TRANSMITTANCE: f32 = {MIN_TRANSMITTANCE:e};"
         )));

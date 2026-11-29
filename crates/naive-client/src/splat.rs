@@ -181,6 +181,16 @@ impl SplatCache {
         let _ = device.poll(wgpu::PollType::Poll);
         let live: HashSet<hecs::Entity> = entities.iter().map(|(entity, ..)| *entity).collect();
         instances.retain(|entity, _| live.contains(entity));
+        // The tile raster's pixels, while it has splats to draw.
+        let viewport = camera.viewport.map(|size| size.max(1.0) as u32);
+        if !bin_tiles || entities.is_empty() {
+            *target = None;
+        } else if target
+            .as_ref()
+            .is_none_or(|target| target.viewport != viewport)
+        {
+            *target = Some(raster::TileTarget::new(device, viewport));
+        }
         if entities.is_empty() {
             return;
         }
@@ -209,15 +219,6 @@ impl SplatCache {
             if instance.update(queue, model, camera) {
                 stale.push(entity);
             }
-        }
-        let viewport = camera.viewport.map(|size| size.max(1.0) as u32);
-        if !bin_tiles {
-            *target = None;
-        } else if target
-            .as_ref()
-            .is_none_or(|target| target.viewport != viewport)
-        {
-            *target = Some(raster::TileTarget::new(device, viewport));
         }
         if stale.is_empty() {
             return;

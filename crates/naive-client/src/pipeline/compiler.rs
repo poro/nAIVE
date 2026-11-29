@@ -9,7 +9,7 @@ use crate::renderer::DrawUniformPool;
 
 use super::def::{PassDef, PipelineError, PipelineFile};
 use super::resource::{
-    allocate_resources, GpuResource, LightingUniforms, PassType, ShadowUniforms,
+    allocate_resources, GpuResource, LightingUniforms, PassType, ResourceSize, ShadowUniforms,
     SHADOW_UNIFORM_STRIDE,
 };
 use super::shader_source::FullscreenRole;
@@ -579,6 +579,21 @@ fn splat_tile_resolve(
     resources: &HashMap<String, GpuResource>,
 ) -> Result<Option<super::TileResolve>, PipelineError> {
     if !rasterizes_in_tiles(pass_def, shader_path)? {
+        return Ok(None);
+    }
+    // The raster covers the camera's viewport: other sizes get the quads,
+    // and their sort need not bin.
+    let viewport_sized = color_targets
+        .iter()
+        .map(String::as_str)
+        .chain(depth_target)
+        .filter_map(|name| resources.get(name))
+        .all(|r| r.size == ResourceSize::Viewport);
+    if !viewport_sized {
+        tracing::info!(
+            "Pass '{}' draws splats as quads: its targets are not the viewport's size",
+            pass_def.name
+        );
         return Ok(None);
     }
     let format = |name: &str| resources.get(name).map(|r| r.format);

@@ -28,7 +28,7 @@ impl PassType {
     }
 }
 
-#[derive(Debug, Clone, Copy)]
+#[derive(Debug, Clone, Copy, PartialEq)]
 pub enum ResourceSize {
     Viewport,
     /// Viewport divided by N (e.g., ViewportDiv(2) = half resolution)
