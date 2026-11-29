@@ -39,7 +39,7 @@
     </div>
     <div class="doc-content game-post">
 <p class="pitch">Drop eight seeds through an orchard of pegs and score 300 points. Red apples are springy, brown walnuts are dead, and the golden pear in the middle rings for 5 points every time a seed touches it.</p>
-<div class="facts"><span>Game 1 of 10</span><span>Physics bodies &amp; materials</span><span>~35 min</span><span>nAIVE 0.1.26</span></div>
+<div class="facts"><span>Game 1 of 10</span><span>Physics bodies &amp; materials</span><span>~17 min</span><span>nAIVE 0.1.26</span></div>
 
 <figure><img src="/media/games/peg-orchard/board.jpg" alt="The Peg Orchard board: a wooden backboard with rows of red and brown pegs, a golden pear in the middle, and seven coloured cups along the bottom labelled 10, 25, 50, 150, 50, 25, 10" width="1280" height="720"><figcaption>The board as the game starts. The cup values are drawn over the 3D cups with <code>camera.world_to_screen</code>.</figcaption></figure>
 
@@ -57,7 +57,7 @@ naive run      # play
 naive test     # 5 headless tests</code></pre>
 
 <h2>How it was built</h2>
-<p>One agent session (Claude, Opus 5.5) built it from <code>naive init</code> to this post in about 35 minutes. The engine ran in a window with a private command socket, and the agent drove it with the same commands the MCP tools use:</p>
+<p>One agent session (Claude, Opus 5.5) built it in about 17 minutes, from creating the project at 10:34 PM to opening the pull request with this post at 10:50 PM (Arizona time). The engine ran in a window with a private command socket, and the agent drove it with the same commands the MCP tools use:</p>
 <ul>
 <li><code>run_lua</code> to check what the physics was doing (that is how the bug below was found), read the score and count frames;</li>
 <li><code>inject_input</code> for scripted playthroughs: three full games of eight seeds;</li>
