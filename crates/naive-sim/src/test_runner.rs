@@ -21,7 +21,7 @@ use mlua::prelude::*;
 use self::limits::{create_lua, TestBudget, TestLimits};
 use crate::components::Transform;
 use crate::events::EventBus;
-use crate::input::InputState;
+use crate::input::{InputState, InputTrigger};
 use crate::physics::PhysicsWorld;
 use crate::scripting::ScriptRuntime;
 use crate::sim::frame::{FrameHost, FrameMode, FrameState};
@@ -759,7 +759,8 @@ fn run_test_file_impl(
     };
 
     // Load the test file to discover function names
-    if let Err(e) = budget.finish(lua.load(&test_source).exec()) {
+    let chunk = test_chunk_name(project_root, test_file);
+    if let Err(e) = budget.finish(lua.load(&test_source).set_name(chunk.as_str()).exec()) {
         return vec![TestResult {
             name: test_file.display().to_string(),
             passed: false,
@@ -799,7 +800,7 @@ fn run_test_file_impl(
     let mut results = Vec::new();
 
     for test_name in &test_names {
-        let result = run_single_test_with_limits(project_root, &test_source, test_name, limits);
+        let result = run_named_test(project_root, &test_source, &chunk, test_name, limits);
         if print_results {
             let status = if result.passed { "OK" } else { "FAIL" };
             println!(
@@ -822,9 +823,27 @@ fn run_single_test(project_root: &Path, test_source: &str, test_name: &str) -> T
     run_single_test_with_limits(project_root, test_source, test_name, TestLimits::default())
 }
 
+/// The Lua chunk name for a test file, so tracebacks and assertion messages
+/// name `tests/test_x.lua:LINE` rather than the runner's own source.
+fn test_chunk_name(project_root: &Path, test_file: &Path) -> String {
+    let shown = test_file.strip_prefix(project_root).unwrap_or(test_file);
+    format!("@{}", shown.display())
+}
+
+#[cfg(test)]
 fn run_single_test_with_limits(
     project_root: &Path,
     test_source: &str,
+    test_name: &str,
+    limits: TestLimits,
+) -> TestResult {
+    run_named_test(project_root, test_source, "=test", test_name, limits)
+}
+
+fn run_named_test(
+    project_root: &Path,
+    test_source: &str,
+    chunk: &str,
     test_name: &str,
     limits: TestLimits,
 ) -> TestResult {
@@ -856,7 +875,7 @@ fn run_single_test_with_limits(
     }
 
     // Load the test source
-    if let Err(e) = budget.finish(test_lua.load(test_source).exec()) {
+    if let Err(e) = budget.finish(test_lua.load(test_source).set_name(chunk).exec()) {
         return TestResult {
             name: test_name.to_string(),
             passed: false,
@@ -1009,14 +1028,14 @@ fn register_test_api(lua: &Lua, runner: Rc<RefCell<TestRunner>>) -> Result<(), S
                 let mut input = runner.input_state.borrow_mut();
                 match kind.as_str() {
                     "press" => {
-                        let key = action_to_key(&action);
+                        let key = inject_target(&input, &action);
                         match crate::input::MouseButton::from_name(&key) {
                             Some(button) => input.inject_mouse_press(button),
                             None => input.inject_key_press(&key),
                         }
                     }
                     "release" => {
-                        let key = action_to_key(&action);
+                        let key = inject_target(&input, &action);
                         match crate::input::MouseButton::from_name(&key) {
                             Some(button) => input.inject_mouse_release(button),
                             None => input.inject_key_release(&key),
@@ -1178,27 +1197,21 @@ fn register_test_api(lua: &Lua, runner: Rc<RefCell<TestRunner>>) -> Result<(), S
         .set("get_position", get_position)
         .map_err(|e| e.to_string())?;
 
-    // get_game_value(key) -> value from the script runtime's game table
+    // get_game_value(key) -> value from the script runtime's game table:
+    // nil, booleans, numbers and strings, and tables of those, copied into
+    // the test VM.
     let r = runner.clone();
     let get_game_value = lua
-        .create_function(move |_, key: String| {
+        .create_function(move |test_lua, key: String| {
             let runner = r.borrow();
             let globals = runner.script_runtime.lua.globals();
-            if let Ok(game_table) = globals.get::<LuaTable>("game") {
-                // Try integer first (player_health = 100)
-                if let Ok(i) = game_table.get::<i64>(key.clone()) {
-                    return Ok(LuaValue::Integer(i));
-                }
-                // Try number
-                if let Ok(n) = game_table.get::<f64>(key.clone()) {
-                    return Ok(LuaValue::Number(n));
-                }
-                // Try boolean (game_over, level_complete)
-                if let Ok(b) = game_table.get::<bool>(key.clone()) {
-                    return Ok(LuaValue::Boolean(b));
-                }
-            }
-            Ok(LuaValue::Nil)
+            let Ok(game_table) = globals.get::<LuaTable>("game") else {
+                return Ok(LuaValue::Nil);
+            };
+            let value: LuaValue = game_table.get(key.clone())?;
+            let mut entries = GAME_VALUE_MAX_ENTRIES;
+            copy_game_value(test_lua, value, 0, &mut entries)
+                .map_err(|e| LuaError::runtime(format!("get_game_value(\"{key}\"): {e}")))
         })
         .map_err(|e| e.to_string())?;
     globals
@@ -1208,7 +1221,66 @@ fn register_test_api(lua: &Lua, runner: Rc<RefCell<TestRunner>>) -> Result<(), S
     Ok(())
 }
 
-/// Map test action names to key names for synthetic injection.
+/// Tables `get_game_value` copies may hold at most this many entries in all,
+/// nested at most this deep.
+const GAME_VALUE_MAX_ENTRIES: usize = 10_000;
+const GAME_VALUE_MAX_DEPTH: usize = 8;
+
+/// Copy a value from the game VM into the test VM. Tables are copied raw
+/// (no metamethods run); functions and other values that can't cross between
+/// VMs are errors rather than a silent `true`.
+fn copy_game_value(
+    test_lua: &Lua,
+    value: LuaValue,
+    depth: usize,
+    entries: &mut usize,
+) -> LuaResult<LuaValue> {
+    Ok(match value {
+        LuaValue::Nil => LuaValue::Nil,
+        LuaValue::Boolean(b) => LuaValue::Boolean(b),
+        LuaValue::Integer(i) => LuaValue::Integer(i),
+        LuaValue::Number(n) => LuaValue::Number(n),
+        LuaValue::String(s) => LuaValue::String(test_lua.create_string(s.as_bytes())?),
+        LuaValue::Table(table) => {
+            if depth >= GAME_VALUE_MAX_DEPTH {
+                return Err(LuaError::runtime(format!(
+                    "tables nested more than {GAME_VALUE_MAX_DEPTH} deep can't be copied"
+                )));
+            }
+            let copy = test_lua.create_table()?;
+            for pair in table.pairs::<LuaValue, LuaValue>() {
+                let (k, v) = pair?;
+                *entries = entries.checked_sub(1).ok_or_else(|| {
+                    LuaError::runtime(format!(
+                        "tables with more than {GAME_VALUE_MAX_ENTRIES} entries can't be copied"
+                    ))
+                })?;
+                let k = copy_game_value(test_lua, k, depth + 1, entries)?;
+                let v = copy_game_value(test_lua, v, depth + 1, entries)?;
+                copy.raw_set(k, v)?;
+            }
+            LuaValue::Table(copy)
+        }
+        other => {
+            return Err(LuaError::runtime(format!(
+                "a {} can't be copied into a test",
+                other.type_name()
+            )))
+        }
+    })
+}
+
+/// What `input.inject(action, ...)` presses: the first key or mouse button
+/// the project's `input/bindings.yaml` binds to `action`, else a built-in
+/// default for the common action names, else `action` taken as a key name.
+fn inject_target(input: &InputState, action: &str) -> String {
+    match input.first_trigger(action) {
+        Some(InputTrigger::Key(name) | InputTrigger::Mouse(name)) => name.clone(),
+        None => action_to_key(action),
+    }
+}
+
+/// Default keys for common action names the project doesn't bind.
 fn action_to_key(action: &str) -> String {
     match action {
         "interact" => "E".to_string(),
@@ -1267,6 +1339,64 @@ mod tests {
         fn drop(&mut self) {
             let _ = std::fs::remove_dir_all(&self.0);
         }
+    }
+
+    #[test]
+    fn get_game_value_copies_strings_and_tables_and_inject_follows_bindings() {
+        let project = Project::new(
+            r#"
+            function init()
+                game.state = "fighting"
+                game.counts = { 8, 14, { big = "yes" } }
+                game.photos = 0
+                game.callback = function() end
+            end
+            function update(dt)
+                if input.just_pressed("photo") then game.photos = game.photos + 1 end
+            end
+        "#,
+        );
+        std::fs::create_dir_all(project.0.join("input")).unwrap();
+        project.write(
+            "input/bindings.yaml",
+            "actions:\n  photo:\n    - F\n    - Left\n",
+        );
+        let result = project.run(
+            r#"
+            scene.load("scene.yaml")
+            wait_frames(2)
+            assert(get_game_value("state") == "fighting", "a string should come back as itself")
+            local counts = get_game_value("counts")
+            assert(type(counts) == "table", "a table should come back as a table")
+            assert(counts[2] == 14 and counts[3].big == "yes", "nested values should be copied")
+            assert(get_game_value("missing") == nil, "an unset key is nil")
+            local ok, err = pcall(get_game_value, "callback")
+            assert(not ok and string.find(tostring(err), "function"), "a function can't cross VMs: " .. tostring(err))
+            -- "photo" is a project action bound to F, not a key name.
+            input.inject("photo", "press", nil)
+            wait_frames(1)
+            input.inject("photo", "release", nil)
+            wait_frames(1)
+            assert(get_game_value("photos") == 1, "injecting a bound action should press its key")
+        "#,
+        );
+        assert!(result.passed, "{:?}", result.error);
+    }
+
+    #[test]
+    fn test_failures_name_the_test_file_and_line() {
+        let project = Project::new("function init() end");
+        std::fs::create_dir_all(project.0.join("tests")).unwrap();
+        project.write(
+            "tests/test_named.lua",
+            "function test_fails()\n    local x = 1\n    assert(x == 2, \"x should be 2\")\nend\n",
+        );
+        let results = run_test_file_quiet(&project.0, &project.0.join("tests/test_named.lua"));
+        let error = results[0].error.clone().unwrap_or_default();
+        assert!(
+            error.contains("tests/test_named.lua:3"),
+            "the failure should point at the test file, got: {error}"
+        );
     }
 
     #[test]
