@@ -1,0 +1,53 @@
+# Dev Log — Lantern Lanes
+
+## Engine Version
+nAIVE v0.1.26 (Homebrew build), macOS, Apple M4 Max
+
+## Game Type
+Rhythm: lanterns rise up four lanes; press D F J K as each crosses the line.
+The lanes, lanterns and scoring are drawn with the `ui` API over a quiet 3D
+river scene.
+
+## Agent
+Claude (Opus 5.5) in Claude Code, working alone; engine driven over the
+command socket.
+
+## Date
+2026-11-29, 11:08 to about 11:15 AM Arizona time.
+
+---
+
+## What Worked Well
+- `ui.rect` / `ui.text` / `ui.text_width` are enough for a whole game
+  screen: lanes, lanterns, judgement text, combo and the results panel.
+- The headless runner keeps game time exact (1/60 s steps), so a test can
+  play a perfect 60-note run by waiting for each lantern's time and pressing
+  its key: timing windows of 0.05 and 0.13 s are tested precisely.
+- `audio.play_sfx` per lane (synthesized notes) and `play_music` for the
+  river drone.
+- Hits release 3D lanterns from a pool of 16 scene entities moved from Lua.
+
+## Pain Points
+- Timing-critical input over the socket: a bot reads the clock with
+  `run_lua` and presses with `inject_input`, so its timing depends on the
+  socket round trip and on which frame the injected key lands in. Its
+  results show the windows working, not a human's accuracy.
+- No way to schedule audio against game time (or read the music position):
+  a real rhythm game would want the chart locked to the song.
+- The engine wrote `assets/audio/collision.wav` and `cosmic_ambient.wav`
+  into the game on its first run again (now in `.gitignore`).
+
+## Missing Features
+- Audio playback position / scheduled sounds.
+- ui images or rounded rects (lanterns are three rectangles).
+
+## Performance Notes
+- `benchmark`, 300 frames offscreen at 2560x1440: 1,669, 1,052 and 971 fps.
+
+## Overall Rating
+Rating: 4/5
+Notes: The ui API carried a HUD-only game with no trouble; audio timing is
+the gap for this genre.
+
+
+## Submitted: 2026-11-29 10:10 — https://github.com/poro/nAIVE/issues/96

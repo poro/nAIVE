@@ -1,0 +1,15 @@
+actions:
+  lane_1:
+    - D
+    - ArrowLeft
+  lane_2:
+    - F
+    - ArrowDown
+  lane_3:
+    - J
+    - ArrowUp
+  lane_4:
+    - K
+    - ArrowRight
+  restart:
+    - R

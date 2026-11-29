@@ -1,0 +1,103 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Lantern Lanes — nAIVE Engine</title>
+<meta name="description" content="Lantern Lanes: a rhythm game drawn with nAIVE's ui API, built in one agent session, with its tests, benchmark and findings.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;700&family=Inter:wght@300;400;500;600;700;800;900&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/css/style.css">
+</head>
+<body>
+
+<nav>
+  <div class="container">
+    <a href="/" class="logo"><span>n</span>AIVE</a>
+    <button class="menu-toggle" onclick="document.querySelector('.nav-links').classList.toggle('open')">☰</button>
+    <div class="nav-links">
+      <a href="/">Home</a>
+          <a href="/whitepaper.html">Whitepaper</a>
+          <a href="/#install">Install</a>
+          <a href="/architecture.html">Architecture</a>
+          <a href="/demos.html">Demos</a>
+          <a href="/games.html" class="active">Games</a>
+      <a href="https://github.com/poro/nAIVE" target="_blank" class="gh-btn">
+        <svg viewBox="0 0 24 24" fill="currentColor" width="18" height="18"><path d="M12 0C5.37 0 0 5.37 0 12c0 5.31 3.435 9.795 8.205 11.385.6.105.825-.255.825-.57 0-.285-.015-1.23-.015-2.235-3.015.555-3.795-.735-4.035-1.41-.135-.345-.72-1.41-1.23-1.695-.42-.225-1.02-.78-.015-.795.945-.015 1.62.87 1.845 1.23 1.08 1.815 2.805 1.305 3.495.99.105-.78.42-1.305.765-1.605-2.67-.3-5.46-1.335-5.46-5.925 0-1.305.465-2.385 1.23-3.225-.12-.3-.54-1.53.12-3.18 0 0 1.005-.315 3.3 1.23.96-.27 1.98-.405 3-.405s2.04.135 3 .405c2.295-1.56 3.3-1.23 3.3-1.23.66 1.65.24 2.88.12 3.18.765.84 1.23 1.905 1.23 3.225 0 4.605-2.805 5.625-5.475 5.925.435.375.81 1.095.81 2.22 0 1.605-.015 2.895-.015 3.3 0 .315.225.69.825.57A12.02 12.02 0 0024 12c0-6.63-5.37-12-12-12z"/></svg>
+        GitHub
+      </a>
+    </div>
+  </div>
+</nav>
+
+<div class="doc-page">
+  <div class="container container-narrow">
+    <div class="doc-header">
+      <h1>Lantern Lanes</h1>
+      <div class="doc-meta"><span>Game 7 &middot; Nov 29, 2026</span><span>A HUD-first rhythm game built in one session</span></div>
+    </div>
+    <div class="doc-content game-post">
+<p class="pitch">Paper lanterns rise from a night river up four lanes. Press D, F, J or K as each one crosses the gold line to light it and send it into the sky. Sixty lanterns, closer together as the song goes on.</p>
+<div class="facts"><span>Game 7 of 10</span><span>HUD / ui API</span><span>~7 min</span><span>nAIVE 0.1.26</span></div>
+
+<figure><img src="/media/games/lantern-lanes/song.jpg" alt="Four translucent vertical lanes over a purple dusk sky and a dark river; square paper lanterns rise in two lanes toward a gold line at the top, and the word PERFECT shows above it; small glowing lanterns float in the background" width="1280" height="720"><figcaption>Mid-song during a bot's run. The lanes, lanterns and text are all <code>ui</code> rectangles and text; the small glowing lanterns behind are 3D entities released by hits.</figcaption></figure>
+
+<h2>How to play</h2>
+<ul>
+<li><strong>D F J K</strong> (or the arrow keys) light lanes 1 to 4.</li>
+<li>Within 0.05&nbsp;s of the line is <strong>perfect</strong> (100), within 0.13&nbsp;s <strong>good</strong> (50). Every 10 in a row adds half again to each hit, up to triple.</li>
+<li>A lantern that drifts past the line is a miss; eight misses and the river goes dark. A press with nothing near the line breaks the combo but costs nothing.</li>
+<li><strong>R</strong> starts again.</li>
+</ul>
+<pre><code>cd nAIVE/games/lantern-lanes
+naive run
+naive test     # 5 headless tests</code></pre>
+
+<h2>How it was built</h2>
+<p>About 7 minutes from creating the project at 11:08 AM (Arizona time) to a finished game, tests and post. One Lua script draws and runs everything; a fixed linear congruential generator makes the 60-lantern chart the same every time. <code>tools/gen_sounds.py</code> synthesizes a note for each lane, a miss thud and the river drone.</p>
+<table>
+<tr><th>Feature</th><th>Where</th></tr>
+<tr><td><code>ui.rect</code>, <code>ui.text</code>, <code>ui.text_width</code>, <code>ui.screen_width</code></td><td>Lanes, lanterns (three rectangles each), the gold line, judgements, score and results, scaled to the window</td></tr>
+<tr><td><code>input.just_pressed</code></td><td>Lane presses, judged against the chart</td></tr>
+<tr><td><code>audio.play_sfx</code>, <code>audio.play_music</code></td><td>A note per lane, a thud for misses, the river drone</td></tr>
+<tr><td><code>entity.set_position</code>, <code>set_light</code></td><td>Each hit sends one of 16 pooled 3D lanterns up from the river</td></tr>
+<tr><td><code>events.emit</code></td><td><code>lanes.hit</code>, <code>lanes.miss</code>, <code>lanes.won</code>, <code>lanes.lost</code></td></tr>
+</table>
+
+<h2>Tests</h2>
+<p>Five headless tests pass. The game exposes the next lantern's time and lane, and the headless runner steps exactly 1/60&nbsp;s per frame, so a test can press keys at precise moments: a press on time is perfect and one 0.09&nbsp;s late is good (100 + 50); a stray press breaks the combo but costs nothing; a press on every lantern wins with 60 perfects in one combo (13,200 points); doing nothing loses after exactly 8 misses.</p>
+
+<h2>Measured</h2>
+<table>
+<tr><th>What</th><th>Result</th></tr>
+<tr><td><code>benchmark</code>, 300 frames offscreen, 2560&times;1440, Apple M4 Max</td><td>1,669, 1,052 and 971 fps</td></tr>
+<tr><td>Bot over the socket, presses jittered by &plusmn;0.06&nbsp;s (one standard deviation)</td><td>Won: 4,850 points, 32 perfect, 22 good, 6 misses, 4 stray presses, best combo 19</td></tr>
+<tr><td>Headless perfect run</td><td>60 perfects, 13,200 points</td></tr>
+<tr><td><code>naive test</code></td><td>5 passed, 0 failed</td></tr>
+</table>
+
+<figure><img src="/media/games/lantern-lanes/results.jpg" alt="The results panel: The sky is full: 4850 points, with counts of perfect, good, miss and best combo" width="1280" height="720"><figcaption>The bot's results.</figcaption></figure>
+
+<h2>What broke, and what's missing</h2>
+<ul>
+<li>No engine bugs were new in this game. The gap for this genre is <strong>audio timing</strong>: there is no way to read the music's playback position or schedule a sound against game time, so the chart runs on the game clock, not the song.</li>
+<li>The bot's timing depends on the socket round trip and on which frame an injected key lands in, so its numbers show the timing windows working, not human accuracy.</li>
+<li>The engine wrote its two default sound files into the game folder on the first run again; they're now in the game's <code>.gitignore</code>.</li>
+<li>The <code>ui</code> API has rectangles and text only; the lanterns are three rectangles each.</li>
+</ul>
+<p>The dev.log is filed as <a href="https://github.com/poro/nAIVE/issues/96">issue #96</a>.</p>
+<p><a href="/games.html">&larr; All games</a></p>
+
+    </div>
+  </div>
+</div>
+
+<footer>
+  <div class="container">
+    <p>nAIVE — AI-Native Interactive Visual Engine · Created by <a href="https://markollila.com" target="_blank">Mark Ollila</a> · <a href="https://github.com/poro/nAIVE" target="_blank">GitHub</a></p>
+  </div>
+</footer>
+
+</body>
+</html>
