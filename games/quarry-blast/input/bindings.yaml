@@ -1,0 +1,17 @@
+actions:
+  left:
+    - ArrowLeft
+    - A
+  right:
+    - ArrowRight
+    - D
+  up:
+    - ArrowUp
+    - W
+  down:
+    - ArrowDown
+    - S
+  blast:
+    - Space
+  restart:
+    - R

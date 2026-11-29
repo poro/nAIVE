@@ -1,0 +1,464 @@
+name: "Quarry Blast"
+settings:
+  ambient_light: [0.25, 0.23, 0.22]
+  gravity: [0, -9.81, 0]
+  sky:
+    zenith: [0.30, 0.50, 0.85]
+    horizon: [0.90, 0.80, 0.70]
+    ground: [0.30, 0.25, 0.20]
+    intensity: 1.0
+
+entities:
+  - id: blaster
+    components:
+      transform:
+        position: [0, 0, 0]
+      script:
+        source: logic/blast.lua
+  - id: main_camera
+    components:
+      transform:
+        position: [0, 9, 17]
+        rotation: [-24, 0, 0]
+      camera:
+        fov: 55
+        near: 0.1
+        far: 200
+        role: main
+  - id: sun
+    components:
+      transform:
+        position: [0, 0, 0]
+      directional_light:
+        direction: [-0.4, -1.0, -0.6]
+        color: [1.0, 0.95, 0.85]
+        intensity: 2.4
+        shadow_extent: 20
+  - id: ledge
+    components:
+      transform:
+        position: [0, -0.5, 0]
+        scale: [14, 1, 7]
+      mesh_renderer:
+        mesh: procedural:cube
+        material: assets/materials/ledge.yaml
+      rigid_body:
+        body_type: static
+      collider:
+        shape: box
+        half_extents: [7, 0.5, 3.5]
+        friction: 0.8
+  - id: pit_floor
+    components:
+      transform:
+        position: [0, -8, 0]
+        scale: [60, 1, 60]
+      mesh_renderer:
+        mesh: procedural:cube
+        material: assets/materials/pit.yaml
+      rigid_body:
+        body_type: static
+      collider:
+        shape: box
+        half_extents: [30, 0.5, 30]
+  - id: cliff
+    components:
+      transform:
+        position: [0, -4, -6]
+        scale: [30, 8, 5]
+      mesh_renderer:
+        mesh: procedural:cube
+        material: assets/materials/ledge.yaml
+  - id: marker
+    components:
+      transform:
+        position: [0, 0.05, 2.0]
+        scale: [0.9, 0.08, 0.9]
+      mesh_renderer:
+        mesh: procedural:cylinder
+        material: assets/materials/charge.yaml
+        cast_shadows: false
+  - id: block_1
+    tags: [block]
+    components:
+      transform:
+        position: [-4.53, 0.50, 0]
+      mesh_renderer:
+        mesh: procedural:cube
+        material: assets/materials/stone_2.yaml
+      rigid_body:
+        body_type: dynamic
+        mass: 2.0
+      collider:
+        shape: box
+        half_extents: [0.5, 0.5, 0.5]
+        friction: 0.7
+        restitution: 0.05
+  - id: block_2
+    tags: [block]
+    components:
+      transform:
+        position: [-3.48, 0.50, 0]
+      mesh_renderer:
+        mesh: procedural:cube
+        material: assets/materials/stone_3.yaml
+      rigid_body:
+        body_type: dynamic
+        mass: 2.0
+      collider:
+        shape: box
+        half_extents: [0.5, 0.5, 0.5]
+        friction: 0.7
+        restitution: 0.05
+  - id: block_3
+    tags: [block]
+    components:
+      transform:
+        position: [-4.53, 1.51, 0]
+      mesh_renderer:
+        mesh: procedural:cube
+        material: assets/materials/stone_1.yaml
+      rigid_body:
+        body_type: dynamic
+        mass: 2.0
+      collider:
+        shape: box
+        half_extents: [0.5, 0.5, 0.5]
+        friction: 0.7
+        restitution: 0.05
+  - id: block_4
+    tags: [block]
+    components:
+      transform:
+        position: [-3.48, 1.51, 0]
+      mesh_renderer:
+        mesh: procedural:cube
+        material: assets/materials/stone_2.yaml
+      rigid_body:
+        body_type: dynamic
+        mass: 2.0
+      collider:
+        shape: box
+        half_extents: [0.5, 0.5, 0.5]
+        friction: 0.7
+        restitution: 0.05
+  - id: block_5
+    tags: [block]
+    components:
+      transform:
+        position: [-4.53, 2.52, 0]
+      mesh_renderer:
+        mesh: procedural:cube
+        material: assets/materials/stone_3.yaml
+      rigid_body:
+        body_type: dynamic
+        mass: 2.0
+      collider:
+        shape: box
+        half_extents: [0.5, 0.5, 0.5]
+        friction: 0.7
+        restitution: 0.05
+  - id: block_6
+    tags: [block]
+    components:
+      transform:
+        position: [-3.48, 2.52, 0]
+      mesh_renderer:
+        mesh: procedural:cube
+        material: assets/materials/stone_1.yaml
+      rigid_body:
+        body_type: dynamic
+        mass: 2.0
+      collider:
+        shape: box
+        half_extents: [0.5, 0.5, 0.5]
+        friction: 0.7
+        restitution: 0.05
+  - id: block_7
+    tags: [block]
+    components:
+      transform:
+        position: [-4.53, 3.53, 0]
+      mesh_renderer:
+        mesh: procedural:cube
+        material: assets/materials/stone_2.yaml
+      rigid_body:
+        body_type: dynamic
+        mass: 2.0
+      collider:
+        shape: box
+        half_extents: [0.5, 0.5, 0.5]
+        friction: 0.7
+        restitution: 0.05
+  - id: block_8
+    tags: [block]
+    components:
+      transform:
+        position: [-3.48, 3.53, 0]
+      mesh_renderer:
+        mesh: procedural:cube
+        material: assets/materials/stone_3.yaml
+      rigid_body:
+        body_type: dynamic
+        mass: 2.0
+      collider:
+        shape: box
+        half_extents: [0.5, 0.5, 0.5]
+        friction: 0.7
+        restitution: 0.05
+  - id: block_9
+    tags: [block]
+    components:
+      transform:
+        position: [-0.53, 0.50, 0]
+      mesh_renderer:
+        mesh: procedural:cube
+        material: assets/materials/stone_1.yaml
+      rigid_body:
+        body_type: dynamic
+        mass: 2.0
+      collider:
+        shape: box
+        half_extents: [0.5, 0.5, 0.5]
+        friction: 0.7
+        restitution: 0.05
+  - id: block_10
+    tags: [block]
+    components:
+      transform:
+        position: [0.53, 0.50, 0]
+      mesh_renderer:
+        mesh: procedural:cube
+        material: assets/materials/stone_2.yaml
+      rigid_body:
+        body_type: dynamic
+        mass: 2.0
+      collider:
+        shape: box
+        half_extents: [0.5, 0.5, 0.5]
+        friction: 0.7
+        restitution: 0.05
+  - id: block_11
+    tags: [block]
+    components:
+      transform:
+        position: [-0.53, 1.51, 0]
+      mesh_renderer:
+        mesh: procedural:cube
+        material: assets/materials/stone_3.yaml
+      rigid_body:
+        body_type: dynamic
+        mass: 2.0
+      collider:
+        shape: box
+        half_extents: [0.5, 0.5, 0.5]
+        friction: 0.7
+        restitution: 0.05
+  - id: block_12
+    tags: [block]
+    components:
+      transform:
+        position: [0.53, 1.51, 0]
+      mesh_renderer:
+        mesh: procedural:cube
+        material: assets/materials/stone_1.yaml
+      rigid_body:
+        body_type: dynamic
+        mass: 2.0
+      collider:
+        shape: box
+        half_extents: [0.5, 0.5, 0.5]
+        friction: 0.7
+        restitution: 0.05
+  - id: block_13
+    tags: [block]
+    components:
+      transform:
+        position: [-0.53, 2.52, 0]
+      mesh_renderer:
+        mesh: procedural:cube
+        material: assets/materials/stone_2.yaml
+      rigid_body:
+        body_type: dynamic
+        mass: 2.0
+      collider:
+        shape: box
+        half_extents: [0.5, 0.5, 0.5]
+        friction: 0.7
+        restitution: 0.05
+  - id: block_14
+    tags: [block]
+    components:
+      transform:
+        position: [0.53, 2.52, 0]
+      mesh_renderer:
+        mesh: procedural:cube
+        material: assets/materials/stone_3.yaml
+      rigid_body:
+        body_type: dynamic
+        mass: 2.0
+      collider:
+        shape: box
+        half_extents: [0.5, 0.5, 0.5]
+        friction: 0.7
+        restitution: 0.05
+  - id: block_15
+    tags: [block]
+    components:
+      transform:
+        position: [-0.53, 3.53, 0]
+      mesh_renderer:
+        mesh: procedural:cube
+        material: assets/materials/stone_1.yaml
+      rigid_body:
+        body_type: dynamic
+        mass: 2.0
+      collider:
+        shape: box
+        half_extents: [0.5, 0.5, 0.5]
+        friction: 0.7
+        restitution: 0.05
+  - id: block_16
+    tags: [block]
+    components:
+      transform:
+        position: [0.53, 3.53, 0]
+      mesh_renderer:
+        mesh: procedural:cube
+        material: assets/materials/stone_2.yaml
+      rigid_body:
+        body_type: dynamic
+        mass: 2.0
+      collider:
+        shape: box
+        half_extents: [0.5, 0.5, 0.5]
+        friction: 0.7
+        restitution: 0.05
+  - id: block_17
+    tags: [block]
+    components:
+      transform:
+        position: [3.48, 0.50, 0]
+      mesh_renderer:
+        mesh: procedural:cube
+        material: assets/materials/stone_3.yaml
+      rigid_body:
+        body_type: dynamic
+        mass: 2.0
+      collider:
+        shape: box
+        half_extents: [0.5, 0.5, 0.5]
+        friction: 0.7
+        restitution: 0.05
+  - id: block_18
+    tags: [block]
+    components:
+      transform:
+        position: [4.53, 0.50, 0]
+      mesh_renderer:
+        mesh: procedural:cube
+        material: assets/materials/stone_1.yaml
+      rigid_body:
+        body_type: dynamic
+        mass: 2.0
+      collider:
+        shape: box
+        half_extents: [0.5, 0.5, 0.5]
+        friction: 0.7
+        restitution: 0.05
+  - id: block_19
+    tags: [block]
+    components:
+      transform:
+        position: [3.48, 1.51, 0]
+      mesh_renderer:
+        mesh: procedural:cube
+        material: assets/materials/stone_2.yaml
+      rigid_body:
+        body_type: dynamic
+        mass: 2.0
+      collider:
+        shape: box
+        half_extents: [0.5, 0.5, 0.5]
+        friction: 0.7
+        restitution: 0.05
+  - id: block_20
+    tags: [block]
+    components:
+      transform:
+        position: [4.53, 1.51, 0]
+      mesh_renderer:
+        mesh: procedural:cube
+        material: assets/materials/stone_3.yaml
+      rigid_body:
+        body_type: dynamic
+        mass: 2.0
+      collider:
+        shape: box
+        half_extents: [0.5, 0.5, 0.5]
+        friction: 0.7
+        restitution: 0.05
+  - id: block_21
+    tags: [block]
+    components:
+      transform:
+        position: [3.48, 2.52, 0]
+      mesh_renderer:
+        mesh: procedural:cube
+        material: assets/materials/stone_1.yaml
+      rigid_body:
+        body_type: dynamic
+        mass: 2.0
+      collider:
+        shape: box
+        half_extents: [0.5, 0.5, 0.5]
+        friction: 0.7
+        restitution: 0.05
+  - id: block_22
+    tags: [block]
+    components:
+      transform:
+        position: [4.53, 2.52, 0]
+      mesh_renderer:
+        mesh: procedural:cube
+        material: assets/materials/stone_2.yaml
+      rigid_body:
+        body_type: dynamic
+        mass: 2.0
+      collider:
+        shape: box
+        half_extents: [0.5, 0.5, 0.5]
+        friction: 0.7
+        restitution: 0.05
+  - id: block_23
+    tags: [block]
+    components:
+      transform:
+        position: [3.48, 3.53, 0]
+      mesh_renderer:
+        mesh: procedural:cube
+        material: assets/materials/stone_3.yaml
+      rigid_body:
+        body_type: dynamic
+        mass: 2.0
+      collider:
+        shape: box
+        half_extents: [0.5, 0.5, 0.5]
+        friction: 0.7
+        restitution: 0.05
+  - id: block_24
+    tags: [block]
+    components:
+      transform:
+        position: [4.53, 3.53, 0]
+      mesh_renderer:
+        mesh: procedural:cube
+        material: assets/materials/stone_1.yaml
+      rigid_body:
+        body_type: dynamic
+        mass: 2.0
+      collider:
+        shape: box
+        half_extents: [0.5, 0.5, 0.5]
+        friction: 0.7
+        restitution: 0.05

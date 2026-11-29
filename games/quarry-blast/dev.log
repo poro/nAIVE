@@ -1,0 +1,48 @@
+# Dev Log — Quarry Blast
+
+## Engine Version
+nAIVE v0.1.26 (Homebrew build), macOS, Apple M4 Max
+
+## Game Type
+Physics demolition: place three charges on a ledge to throw 24 stacked
+stone blocks into the pit; 16 to win.
+
+## Agent
+Claude (Opus 5.5) in Claude Code, working alone; engine driven over the
+command socket.
+
+## Date
+2026-11-29, 11:29 to about 11:40 AM Arizona time.
+
+---
+
+## What Worked Well
+- 24 dynamic box bodies in three towers stand, topple and fall naturally;
+  a charge is one loop of `physics.apply_impulse` with a radial direction.
+- `camera.shake` and `ui.flash` sell each blast with two calls.
+- The blocks are real bodies in the headless runner too, so the tests
+  blast towers and count what lands in the pit.
+
+## Pain Points
+- **Particles are not drawn**, so the dust is 14 spawned cubes per blast
+  moved and destroyed by Lua.
+- Same plan, different results: the headless test (exact key timing)
+  knocks 16 blocks into the pit; the same three charges played over the
+  socket in the engine knocked 24, because key holds over the socket aren't
+  frame-exact and the charges land in slightly different places. Fine for a
+  game, but worth knowing when comparing headless and windowed runs.
+- `wait_for_event` returns at once for an event already in the log, so a
+  test waiting for the second "settled" event after the first one must
+  wait some other way.
+
+## Performance Notes
+- `benchmark`, 300 frames offscreen at 2560x1440 with the towers standing
+  then falling during the run: 848, 457 and 496 fps.
+
+## Overall Rating
+Rating: 4/5
+Notes: Physics and shake made the blast satisfying in a few lines; the
+missing particles are what it lacks.
+
+
+## Submitted: 2026-11-29 10:33 — https://github.com/poro/nAIVE/issues/102

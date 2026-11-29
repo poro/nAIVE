@@ -1,0 +1,5 @@
+events:
+  quarry.blast: {description: "A charge went off", fields: [thrown]}
+  quarry.settled: {description: "The blocks landed after a blast", fields: [knocked]}
+  quarry.won: {description: "Enough blocks in the pit", fields: []}
+  quarry.lost: {description: "Out of charges", fields: []}
