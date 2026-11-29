@@ -257,10 +257,17 @@ fn spawn_particle(config: &ParticleConfig, origin: Vec3, seed: &mut u32) -> Part
     // Simple deterministic-ish variation using a basic hash
     let hash = (origin.x * 1000.0 + origin.y * 100.0 + origin.z * 10.0) as u32;
     let mut rand01 = || -> f32 {
-        // Per-system state makes independent headless and native runs reproducible.
-        let s = seed.wrapping_add(hash);
+        // Per-system state makes independent headless and native runs
+        // reproducible. Each draw mixes the counter through a full integer
+        // hash: multiplying it alone made successive draws evenly spaced, so
+        // a burst's particles all left along one curve.
+        let mut s = seed.wrapping_add(hash);
         *seed = seed.wrapping_add(1);
-        let s = s.wrapping_mul(2654435761); // Knuth's multiplicative hash
+        s ^= s >> 16;
+        s = s.wrapping_mul(0x7feb_352d);
+        s ^= s >> 15;
+        s = s.wrapping_mul(0x846c_a68b);
+        s ^= s >> 16;
         (s as f32) / (u32::MAX as f32)
     };
 
@@ -366,5 +373,32 @@ mod tests {
         assert_eq!(vertices, second.collect_billboard_data(Vec3::X, Vec3::Y));
         assert_eq!(vertices[0].position, [-0.5, -0.5, 0.0]);
         assert_eq!(vertices[0].color, [0.5, 0.0, 0.5, 0.4]);
+    }
+
+    #[test]
+    fn a_burst_scatters_its_particles_in_every_direction() {
+        // Successive random draws used to be evenly spaced, so a burst's
+        // particles all left along one curve instead of filling the cone.
+        let mut system = ParticleSystem::new();
+        let config = ParticleConfig {
+            max_particles: 800,
+            spread: 180.0,
+            initial_speed: [1.0, 1.0],
+            ..Default::default()
+        };
+        system.spawn_burst(Vec3::new(0.0, 2.5, 4.0), 400, &config);
+        let mut octants = [0u32; 8];
+        for particle in &system.orphan_particles {
+            let v = particle.velocity;
+            let octant =
+                (v.x > 0.0) as usize | ((v.y > 0.0) as usize) << 1 | ((v.z > 0.0) as usize) << 2;
+            octants[octant] += 1;
+        }
+        for (octant, count) in octants.iter().enumerate() {
+            assert!(
+                *count >= 20,
+                "octant {octant} got {count} of 400 particles: {octants:?}"
+            );
+        }
     }
 }
