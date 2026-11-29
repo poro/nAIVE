@@ -1,0 +1,15 @@
+actions:
+  move_left:
+    - A
+    - ArrowLeft
+  move_right:
+    - D
+    - ArrowRight
+  drop:
+    - Space
+  gust_left:
+    - Q
+  gust_right:
+    - E
+  restart:
+    - R

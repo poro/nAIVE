@@ -1,0 +1,8 @@
+shader: shaders/passes/mesh_forward.slang
+properties:
+  base_color: [0.42, 0.30, 0.20]
+  roughness: 0.75
+  metallic: 0.0
+  emission: [0, 0, 0]
+blend_mode: opaque
+cull_mode: back

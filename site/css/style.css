@@ -231,3 +231,23 @@ footer a{color:var(--text2)}
   .demo-card .desc{font-size:0.85em}
   .demo-card .highlights li{font-size:0.82em}
 }
+
+/* GAME POSTS (games.html, game-*.html) */
+.game-post pre{background:var(--bg2);border:1px solid var(--border);border-radius:8px;padding:14px 18px;margin:12px 0 20px;color:var(--cyan)}
+.game-post figure{margin:20px 0 28px}
+.game-post figure img{border-radius:10px;border:1px solid var(--border);display:block}
+.game-post figcaption{color:var(--text3);font-size:0.85rem;margin-top:8px}
+.game-post table{margin:12px 0 24px}
+.game-post .pitch{font-size:1.1rem;color:var(--text);margin-bottom:24px}
+.game-post .facts{display:flex;flex-wrap:wrap;gap:10px;margin:0 0 28px}
+.game-post .facts span{font-family:var(--mono);font-size:0.75rem;background:var(--bg3);color:var(--cyan);padding:4px 10px;border-radius:4px}
+.game-grid{display:grid;grid-template-columns:repeat(2,1fr);gap:24px;margin:28px 0}
+.game-card{display:block;background:var(--bg2);border:1px solid var(--border);border-radius:14px;overflow:hidden;transition:border-color .2s;color:inherit}
+.game-card:hover{border-color:var(--accent)}
+.game-card img{display:block;width:100%;aspect-ratio:16/9;object-fit:cover;border-bottom:1px solid var(--border)}
+.game-card .body{padding:18px 20px}
+.game-card .num{font-family:var(--mono);font-size:0.72rem;color:var(--text3)}
+.game-card .title{font-size:1.1rem;font-weight:700;color:#fff;margin:2px 0 6px}
+.game-card .pitch{color:var(--text2);font-size:0.9rem;margin-bottom:10px}
+.game-card .tags span{font-family:var(--mono);font-size:0.68rem;background:var(--bg3);color:var(--cyan);padding:3px 8px;border-radius:4px;margin:0 6px 6px 0;display:inline-block}
+@media(max-width:900px){.game-grid{grid-template-columns:1fr}}

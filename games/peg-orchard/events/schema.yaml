@@ -1,0 +1,22 @@
+events:
+  orchard.dropped:
+    description: "The player dropped a seed"
+    fields: [seed, x]
+  orchard.scored:
+    description: "A seed landed in a cup"
+    fields: [seed, value, cup]
+  orchard.bell:
+    description: "A seed rang the golden pear"
+    fields: [seed]
+  orchard.gust:
+    description: "The player blew a gust on the falling seed"
+    fields: [seed]
+  orchard.stuck:
+    description: "A seed sat on a peg too long and was written off"
+    fields: [seed]
+  orchard.won:
+    description: "The score reached the target"
+    fields: [score]
+  orchard.lost:
+    description: "All seeds landed below the target"
+    fields: [score]

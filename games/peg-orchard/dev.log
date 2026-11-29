@@ -1,0 +1,95 @@
+# Dev Log — Peg Orchard
+
+## Engine Version
+nAIVE v0.1.26 (Homebrew build), macOS, Apple M4 Max
+
+## Game Type
+Physics arcade: drop seeds through a board of pegs into scoring cups.
+
+## Agent
+Claude (Opus 5.5) in Claude Code, working alone; engine driven over the command socket.
+
+## Date
+2026-11-28, about 10:34 PM to 11:30 PM Arizona time.
+
+---
+
+## What Worked Well
+- Collider `restitution` and `friction` per entity gave the two peg kinds
+  (springy apples at 0.85, dead walnuts at 0.05) visibly different bounces on
+  the first try, with no code.
+- Trigger colliders (`is_trigger: true`) plus `on_trigger_enter(other)` made
+  the scoring cups a 30-line script. `on_collision` on the bell peg worked too.
+- The shared `game` table is an easy way for the cups, the bell and the
+  game script to share score.
+- Script hot reload: editing `logic/game.lua` while the game ran replaced the
+  HUD without losing the score.
+- `camera.world_to_screen` put the cup values on screen over the 3D cups.
+- `particles.spawn_burst` and `camera.shake` for the 150 cup took two calls each.
+- Over the command socket, `inject_input` + `run_lua` made a scripted
+  eight-seed playthrough a 20-line shell script, and `capture_frame` with
+  `include_ui` showed what the player sees.
+- `naive test` ran the five tests in well under a second of wall time.
+
+## Pain Points
+- **`entity.set_position` does not move physics bodies.** On a dynamic body
+  the next physics sync puts it back; on a kinematic body nothing moves at
+  all (checked over the socket: set a kinematic bar to x=3, read back x=0).
+  Nothing syncs a transform edit back to Rapier, and there is no
+  `physics.set_position`/teleport. So a kinematic body cannot be driven from
+  Lua, which is what kinematic bodies are for. The planned moving branch is a
+  static bar instead, and seeds are spawned at the dropper rather than
+  parked in a hopper and moved.
+- **The headless test runner drops `entity.spawn`/`spawn_ex`.** Anything a
+  test needs must be in the scene file. Here that meant generating the
+  46-peg board with a Python script (`tools/gen_board.py`) and three extra
+  test scenes with seeds already placed, because the dropper's seeds can't
+  exist in a test.
+- **`event_occurred(type, filter)` only matches string payload values.** A
+  filter such as `{ value = 150 }` against a numeric payload never matches,
+  silently. Worked around by matching the cup id string.
+- **Test failures point at the runner, not the test.** Every traceback says
+  `crates/naive-sim/src/test_runner.rs:859:<line>` instead of
+  `tests/test_orchard.lua:<line>`; the column is the line in the test file.
+- **The `CLAUDE.md` that `naive init` writes is out of date**: it says there
+  is no `events.on`, no `scene.load` in scripts, no particle system and no
+  camera shake (all exist in 0.1.26), and documents character controller keys
+  `speed`/`jump_force` where the schema reads `move_speed`/`jump_impulse`.
+- Unknown collider shapes (e.g. a typo, or the `cuboid` the init template
+  uses) silently become boxes, and unknown body types become static. A
+  warning would help.
+- With the game window in the background, `capture_frame` with
+  `include_ui: true` returned the HUD from the last frame shown on screen
+  (score 0 after a seed had scored), and the first two `benchmark` calls
+  timed out after 5 s. After the window came to the front, both worked and
+  later benchmarks of 600 frames returned in under a second.
+- Every material load is logged at WARN level.
+- `ui.text`/`ui.rect` sizes are physical pixels, so on a 2560-pixel Retina
+  window the HUD comes out half the intended size. The game scales everything
+  by `screen_width / 1280`.
+
+## Workarounds
+- Seeds: `entity.spawn_ex` at the dropper (works in the engine), and test
+  scenes with seeds pre-placed above the cups for the headless tests.
+- Moving branch: dropped; the bar is static.
+- Event checks: match a string field.
+
+## Missing Features
+- A way to move a physics body from Lua (`physics.set_position`, or
+  `entity.set_position` that teleports dynamic bodies and drives kinematic
+  ones with `set_next_kinematic_position`).
+- Spawning in the headless runner.
+- Collider `mass` and `ccd` are not accepted by `spawn_ex`.
+
+## Performance Notes
+- `benchmark` (600 frames, offscreen, 2560x1440, board with no seed in
+  flight): 1,092, 1,317 and 1,277 fps in three runs (0.76-0.92 ms/frame).
+
+## Overall Rating
+Rating: 3/5
+Notes: Physics materials, triggers and the HUD were quick. Not being able to
+move a body from Lua cost the game its moving obstacle, and the test runner's
+no-spawn rule shaped the whole project layout.
+
+
+## Submitted: 2026-11-28 21:48 — https://github.com/poro/nAIVE/issues/82
