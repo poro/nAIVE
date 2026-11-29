@@ -1,0 +1,19 @@
+actions:
+  move_forward:
+    - W
+    - ArrowUp
+  move_backward:
+    - S
+    - ArrowDown
+  move_left:
+    - A
+    - ArrowLeft
+  move_right:
+    - D
+    - ArrowRight
+  jump:
+    - Space
+  sprint:
+    - ShiftLeft
+  restart:
+    - R

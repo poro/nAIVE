@@ -1,0 +1,86 @@
+# Dev Log — Lamplighter's Round
+
+## Engine Version
+nAIVE v0.1.26 (Homebrew build), macOS, Apple M4 Max
+
+## Game Type
+Third-person exploration against a clock: walk a walled courtyard at dusk
+and light six lamps (trigger volumes) before dark.
+
+## Agent
+Claude (Opus 5.5) in Claude Code, working alone; engine driven over the
+command socket.
+
+## Date
+2026-11-28, 10:55 to about 11:15 PM Arizona time.
+
+---
+
+## What Worked Well
+- The character controller and third-person camera from YAML alone:
+  `character_controller` + `camera: {mode: third_person}` gave a walking,
+  colliding player with an orbit camera and no script.
+- Trigger colliders fired `on_trigger_enter("player")` for the character
+  controller's kinematic body on the first try, in the engine and headless.
+- `scene.find_by_tag("lamp")` let the game count lamps instead of hard-coding
+  six; an entity tag (`dusk_75`) carries the round length, so test scenes
+  can shorten it.
+- Headless tests drive the player with `input.inject("move_forward", ...)`
+  and are deterministic: seven tests, including walking up a ramp onto a
+  2.4 m ledge, pass in well under a second of wall time.
+- A rotated static box is a ramp the controller climbs (22 degrees).
+- Moving plain entities from Lua (`set_position`/`set_rotation` on 28
+  leaves every frame) is cheap and works.
+
+## Pain Points
+- **Jumping is cancelled at high frame rates.** In the engine window (about
+  120 fps) twelve injected Space taps never left the ground; headless (60 Hz)
+  the same jump rises 2.3 m. In `update_fps_controller` the frame after a
+  jump starts with `cc.grounded` still true (the first frame only rose a few
+  centimetres, inside the controller's ground detection), which zeroes the
+  vertical velocity and ends the jump. The game's rooftop was meant to be
+  reached by jumping up two crates; a ramp was added so it is reachable.
+  Fixed in the engine by pull request #85.
+- **`inject_input` `mouse_motion` did not turn the player.** After
+  `{"action":"mouse_motion","dx":-300}` the player still walked straight
+  north. Scripted playthroughs can only walk camera-relative W/A/S/D.
+- **A window that isn't visible stalls the engine.** Sampling the process
+  showed the main thread waiting in `CAMetalLayer nextDrawable` (up to 1 s
+  per frame) while the window was behind other windows, so socket commands
+  timed out and `capture_frame` showed an old HUD. Bringing the window to
+  the front fixed it. Commands also timed out for a few seconds right after
+  `scene.load`, even with the window in front.
+- **Particles are not drawn** (see the Peg Orchard log): the fountain spray
+  and wind-lane `particle_emitter`s did nothing visible and were removed. The
+  wind lanes show drifting leaves instead (plain entities moved in Lua).
+- No `procedural:capsule` mesh, though character controllers are capsules;
+  the lamplighter is a cone.
+- `entity.set_light` only changes point lights. The directional sun, the
+  ambient light and the sky can't be changed at runtime, so dusk is faked by
+  making a big point light the main light and fading it.
+- `entity.get_rotation("player")` always reports yaw 0: the look direction
+  lives in the controller, and Lua can't read it. The carried lantern can't
+  stay at the player's side as they turn.
+
+## Workarounds
+- Ramp to the rooftop instead of relying on jumps.
+- Leaves instead of particles.
+- Autopilot for playthroughs: W/A/S/D only, moving along x and z toward
+  each waypoint, reading the player's position with `run_lua`.
+
+## Missing Features
+- Lua access to the player's yaw/pitch (or the camera's forward vector).
+- Runtime control of the directional light, ambient light and sky.
+- A capsule mesh.
+
+## Performance Notes
+- See the post for `benchmark` numbers.
+
+## Overall Rating
+Rating: 3/5
+Notes: Character controller, triggers and tags made the core game quick and
+the tests easy. The jump bug and the background-window stall were the
+expensive surprises.
+
+
+## Submitted: 2026-11-28 22:10 — https://github.com/poro/nAIVE/issues/86

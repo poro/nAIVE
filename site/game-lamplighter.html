@@ -1,0 +1,113 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Lamplighter's Round — nAIVE Engine</title>
+<meta name="description" content="Lamplighter's Round: a third-person dusk game built with the nAIVE engine in one agent session, with its tests, benchmark and the engine bugs it found.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;700&family=Inter:wght@300;400;500;600;700;800;900&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/css/style.css">
+</head>
+<body>
+
+<nav>
+  <div class="container">
+    <a href="/" class="logo"><span>n</span>AIVE</a>
+    <button class="menu-toggle" onclick="document.querySelector('.nav-links').classList.toggle('open')">☰</button>
+    <div class="nav-links">
+      <a href="/">Home</a>
+          <a href="/whitepaper.html">Whitepaper</a>
+          <a href="/#install">Install</a>
+          <a href="/architecture.html">Architecture</a>
+          <a href="/demos.html">Demos</a>
+          <a href="/games.html" class="active">Games</a>
+      <a href="https://github.com/poro/nAIVE" target="_blank" class="gh-btn">
+        <svg viewBox="0 0 24 24" fill="currentColor" width="18" height="18"><path d="M12 0C5.37 0 0 5.37 0 12c0 5.31 3.435 9.795 8.205 11.385.6.105.825-.255.825-.57 0-.285-.015-1.23-.015-2.235-3.015.555-3.795-.735-4.035-1.41-.135-.345-.72-1.41-1.23-1.695-.42-.225-1.02-.78-.015-.795.945-.015 1.62.87 1.845 1.23 1.08 1.815 2.805 1.305 3.495.99.105-.78.42-1.305.765-1.605-2.67-.3-5.46-1.335-5.46-5.925 0-1.305.465-2.385 1.23-3.225-.12-.3-.54-1.53.12-3.18 0 0 1.005-.315 3.3 1.23.96-.27 1.98-.405 3-.405s2.04.135 3 .405c2.295-1.56 3.3-1.23 3.3-1.23.66 1.65.24 2.88.12 3.18.765.84 1.23 1.905 1.23 3.225 0 4.605-2.805 5.625-5.475 5.925.435.375.81 1.095.81 2.22 0 1.605-.015 2.895-.015 3.3 0 .315.225.69.825.57A12.02 12.02 0 0024 12c0-6.63-5.37-12-12-12z"/></svg>
+        GitHub
+      </a>
+    </div>
+  </div>
+</nav>
+
+<div class="doc-page">
+  <div class="container container-narrow">
+    <div class="doc-header">
+      <h1>Lamplighter's Round</h1>
+      <div class="doc-meta"><span>Game 2 &middot; Nov 28, 2026</span><span>A character-controller game built in one session</span></div>
+    </div>
+    <div class="doc-content game-post">
+<p class="pitch">A walled courtyard at dusk and six unlit lamps. Walk into each lamp's base to light it before dark. Wind lanes cost you five seconds, and one lamp is up on the rooftop.</p>
+<div class="facts"><span>Game 2 of 10</span><span>Character controller &amp; triggers</span><span>~20 min</span><span>nAIVE 0.1.26</span></div>
+
+<figure><img src="/media/games/lamplighter/courtyard.jpg" alt="Third-person view of a hooded purple figure in a walled courtyard at dusk, with a fountain ahead, two blue wind lanes with orange leaves, and unlit lamp posts marked by small gold squares" width="1280" height="720"><figcaption>The start of a round. The gold squares over the unlit lamps are drawn with <code>camera.world_to_screen</code>; the leaves drifting over the blue wind lanes are plain entities moved in Lua.</figcaption></figure>
+
+<h2>How to play</h2>
+<ul>
+<li><strong>W A S D</strong> walk, the <strong>mouse</strong> turns the camera, <strong>Shift</strong> runs, <strong>Space</strong> jumps.</li>
+<li>Walk into a lamp's base to light it. Light all six before the clock reaches zero (75 seconds).</li>
+<li>Crossing a blue wind lane costs 5 seconds.</li>
+<li>The sixth lamp is on a rooftop ledge in the south-east corner: up the crates, or the long way up the ramp along the east wall.</li>
+<li><strong>R</strong> starts a new round.</li>
+</ul>
+<pre><code>cd nAIVE/games/lamplighter
+naive run
+naive test     # 7 headless tests</code></pre>
+
+<h2>How it was built</h2>
+<p>About 20 minutes from creating the project at 10:55 PM to the pull request (Arizona time), interleaved with fixing the jump bug below in the engine. The courtyard and four test scenes are written by <code>tools/gen_courtyard.py</code>; the rules are three Lua scripts.</p>
+<table>
+<tr><th>Feature</th><th>Where</th></tr>
+<tr><td><code>character_controller</code> + third-person <code>camera</code></td><td>The lamplighter walks, runs, collides and climbs a 22&deg; ramp with no movement code in the game</td></tr>
+<tr><td>Trigger colliders, <code>on_trigger_enter</code></td><td>Lamp bases and wind lanes react to the player's kinematic body</td></tr>
+<tr><td><code>scene.find_by_tag</code>, entity tags</td><td>The game counts lamps by tag; a <code>dusk_75</code> tag sets the round length, so tests can shorten it</td></tr>
+<tr><td><code>entity.set_light</code>, <code>set_emission</code></td><td>Lamps flare and flicker when lit; the big dusk light fades with the clock</td></tr>
+<tr><td><code>entity.spawn</code>, <code>set_position</code>/<code>set_rotation</code> every frame</td><td>28 tumbling leaves show the wind lanes</td></tr>
+<tr><td><code>ui</code>, <code>ui.flash</code>, <code>camera.shake</code>, <code>camera.world_to_screen</code></td><td>HUD, lamp markers, a blue flash and a shake in the wind</td></tr>
+</table>
+<p>Over the command socket the agent drove the game with <code>inject_input</code>, reading the player's position with <code>run_lua</code> and steering toward each lamp with W/A/S/D (a 60-line autopilot), and took the screenshots with <code>capture_frame</code>.</p>
+
+<figure><img src="/media/games/lamplighter/lit-lamp.jpg" alt="The lamplighter standing under a lamp that has just been lit, glowing warm against the brick wall" width="1280" height="720"><figcaption>Lamp 4, just lit, during the autopilot's winning run.</figcaption></figure>
+
+<h2>Tests</h2>
+<p>Seven headless tests pass with <code>naive test</code>. They walk the player with injected input through the real character controller: walking north lights lamp 1; walking back through a lit lamp doesn't count it twice; walking up the ramp lights the rooftop lamp (and the player ends up above 2.5 m); crossing a wind lane costs 5 seconds; the last lamp wins; the clock running out loses.</p>
+
+<h2>Measured</h2>
+<table>
+<tr><th>What</th><th>Result</th></tr>
+<tr><td><code>benchmark</code>, 600 frames offscreen, 2560&times;1440, Apple M4 Max</td><td>1,487, 1,546 and 1,529 fps in three runs (0.65&ndash;0.67 ms per frame), 64 entities</td></tr>
+<tr><td>Autopilot, all six lamps (ramp route, two wind lanes crossed)</td><td>Won with 40.2 of 75 seconds left</td></tr>
+<tr><td>Autopilot, four lamps then waiting</td><td>Lost at 4 of 6, as expected</td></tr>
+<tr><td><code>naive test</code></td><td>7 passed, 0 failed</td></tr>
+</table>
+
+<figure><img src="/media/games/lamplighter/rooftop.jpg" alt="The win screen on the rooftop ledge: Every lamp lit, 40 s to spare, with the lit courtyard below" width="1280" height="720"><figcaption>The rooftop lamp, reached by the ramp, ends the winning run.</figcaption></figure>
+
+<h2>What broke, and what's missing</h2>
+<ul>
+<li><strong>Jumps are cancelled at high frame rates.</strong> Headless at 60&nbsp;Hz a jump rises 2.3&nbsp;m. In the game window (about 120&nbsp;fps) twelve Space presses never left the ground: on the frame after a jump the controller still counts as grounded, so it zeroes the upward velocity. The rooftop was meant to be reached by jumping up two crates; the ramp was added so the game can be finished on 0.1.26. The engine fix is <a href="https://github.com/poro/nAIVE/pull/85">#85</a>.</li>
+<li><strong>Injected mouse motion is lost until the cursor is captured.</strong> A <code>mouse_motion</code> sent before any movement key didn't turn the player, so the autopilot steers with W/A/S/D only.</li>
+<li><strong>A hidden window stalls the engine.</strong> Sampling the process showed its main thread waiting in <code>CAMetalLayer nextDrawable</code> while the window was covered, so socket commands timed out until the window came to the front. The same thing explained game 1's stale HUD.</li>
+<li><strong>Particles are not drawn</strong>, so the fountain spray was removed and the wind lanes got Lua-driven leaves instead.</li>
+<li><strong>Dusk is only partly dark.</strong> Lua can dim point lights but not the sun, the ambient light or the sky, so the fade comes from one large point light and the sky stays bright.</li>
+<li>No capsule mesh (the lamplighter is a cone), and Lua can't read the player's look direction, so the carried lantern can't stay at their side.</li>
+</ul>
+
+<figure><img src="/media/games/lamplighter/dark.jpg" alt="The lose screen: Dark. 4 of 6 lamps lit, with a big unlit lamp head in the foreground" width="1280" height="720"><figcaption>Out of time with four lamps lit. The sky stays bright: Lua can't change it.</figcaption></figure>
+
+<p>The dev.log is filed as <a href="https://github.com/poro/nAIVE/issues/86">issue #86</a>.</p>
+<p><a href="/games.html">&larr; All games</a></p>
+
+    </div>
+  </div>
+</div>
+
+<footer>
+  <div class="container">
+    <p>nAIVE — AI-Native Interactive Visual Engine · Created by <a href="https://markollila.com" target="_blank">Mark Ollila</a> · <a href="https://github.com/poro/nAIVE" target="_blank">GitHub</a></p>
+  </div>
+</footer>
+
+</body>
+</html>
