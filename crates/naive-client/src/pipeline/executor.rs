@@ -41,6 +41,7 @@ pub fn execute_pipeline(
     bone_palettes: &HashMap<hecs::Entity, crate::anim_system::BoneMatrixPalette>,
     texture_cache: Option<&crate::texture_cache::TextureCache>,
     swarms: &[SwarmDraw],
+    particles: Option<&crate::particles::ParticleRenderer>,
 ) {
     let output = match gpu.surface.get_current_texture() {
         wgpu::CurrentSurfaceTexture::Success(t) | wgpu::CurrentSurfaceTexture::Suboptimal(t) => t,
@@ -75,6 +76,7 @@ pub fn execute_pipeline(
         bone_palettes,
         texture_cache,
         swarms,
+        particles,
         None,
     );
 
@@ -99,6 +101,7 @@ pub fn execute_pipeline_to_view(
     bone_palettes: &HashMap<hecs::Entity, crate::anim_system::BoneMatrixPalette>,
     texture_cache: Option<&crate::texture_cache::TextureCache>,
     swarms: &[SwarmDraw],
+    particles: Option<&crate::particles::ParticleRenderer>,
     timer: Option<&GpuTimer>,
 ) -> wgpu::CommandEncoder {
     // Per-entity draw data for both mesh passes, uploaded once in batch order.
@@ -225,6 +228,7 @@ pub fn execute_pipeline_to_view(
         });
 
     // Execute passes in topological order (skip passes disabled by debug state)
+    let mut particles_drawn = false;
     for &pass_idx in &compiled.pass_order {
         let pass = &compiled.passes[pass_idx];
 
@@ -309,9 +313,76 @@ pub fn execute_pipeline_to_view(
                 // Not implemented yet
             }
         }
+
+        // Particles go into the lit image right after the lighting pass, so
+        // bloom and tonemapping treat them like the rest of the scene.
+        if !particles_drawn
+            && pass.pass_type == PassType::Fullscreen
+            && pass.fullscreen_role() == FullscreenRole::Lighting
+        {
+            if let (Some(particles), Some(target)) = (particles, pass.color_targets.first()) {
+                if let Some((view, format, size)) =
+                    color_target(compiled, target, swapchain_view, gpu)
+                {
+                    let depth = matching_scene_depth(compiled, size);
+                    particles.draw(&gpu.device, &mut encoder, (view, format), depth, timer);
+                }
+            }
+            particles_drawn = true;
+        }
+    }
+
+    // A pipeline with no built-in lighting pass: draw them over the result.
+    if !particles_drawn {
+        if let Some(particles) = particles {
+            let size = (gpu.config.width, gpu.config.height);
+            particles.draw(
+                &gpu.device,
+                &mut encoder,
+                (swapchain_view, gpu.config.format),
+                matching_scene_depth(compiled, size),
+                timer,
+            );
+        }
     }
 
     encoder
+}
+
+/// A pass's colour target by name (a pipeline resource, or the swapchain),
+/// with its format and size.
+fn color_target<'a>(
+    compiled: &'a CompiledPipeline,
+    name: &str,
+    swapchain_view: &'a wgpu::TextureView,
+    gpu: &GpuState,
+) -> Option<(&'a wgpu::TextureView, wgpu::TextureFormat, (u32, u32))> {
+    if name == "swapchain" {
+        let size = (gpu.config.width, gpu.config.height);
+        return Some((swapchain_view, gpu.config.format, size));
+    }
+    compiled.resources.get(name).map(|resource| {
+        let size = (resource.texture.width(), resource.texture.height());
+        (&resource.view, resource.format, size)
+    })
+}
+
+/// The scene's depth (the depth target of the first mesh pass that has
+/// one), if it is the size of the colour target the particles draw into:
+/// a depth attachment must match its colour attachment.
+fn matching_scene_depth(
+    compiled: &CompiledPipeline,
+    size: (u32, u32),
+) -> Option<(&wgpu::TextureView, wgpu::TextureFormat)> {
+    compiled
+        .pass_order
+        .iter()
+        .map(|&index| &compiled.passes[index])
+        .filter(|pass| pass.pass_type == PassType::Rasterize)
+        .find_map(|pass| pass.depth_target.as_ref())
+        .and_then(|name| compiled.resources.get(name))
+        .filter(|resource| (resource.texture.width(), resource.texture.height()) == size)
+        .map(|resource| (&resource.view, resource.format))
 }
 
 /// The shadow map as a 2 by 2 grid of cascade tiles: (width, height) of the

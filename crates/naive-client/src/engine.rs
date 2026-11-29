@@ -52,6 +52,8 @@ pub struct Engine {
     pub splat_cache: SplatCache,
     pub camera_state: Option<Rc<RefCell<CameraState>>>,
     pub draw_pool: Option<DrawUniformPool>,
+    /// Draws the CPU-simulated particles; built with the first frame.
+    pub particle_renderer: Option<crate::particles::ParticleRenderer>,
     pub forward_pipeline: Option<wgpu::RenderPipeline>,
     scene_path: Option<PathBuf>,
 
@@ -156,6 +158,7 @@ impl Engine {
             splat_cache: SplatCache::new(),
             camera_state: None,
             draw_pool: None,
+            particle_renderer: None,
             forward_pipeline: None,
             scene_path: None,
             compiled_pipeline: None,
@@ -2135,6 +2138,19 @@ impl Engine {
             );
         }
 
+        // Upload this frame's particles as camera-facing quads.
+        if let (Some(gpu), Some(camera_state)) = (&self.gpu, &self.camera_state) {
+            let renderer = self
+                .particle_renderer
+                .get_or_insert_with(|| crate::particles::ParticleRenderer::new(&gpu.device));
+            renderer.prepare(
+                &gpu.device,
+                &gpu.queue,
+                &self.particle_system.borrow(),
+                &camera_state.borrow().uniform,
+            );
+        }
+
         // Start this frame's UI from an empty queue. `render_frame` clears it
         // only when it draws, so the overlay of a frame it skips (surface
         // lost, outdated or occluded) or never draws (`benchmark` frames)
@@ -2189,6 +2205,7 @@ impl Engine {
                     &self.bone_palettes,
                     Some(&self.texture_cache),
                     &self.swarm_system.draws(),
+                    self.particle_renderer.as_ref(),
                     timer,
                 );
                 gpu.queue.submit(std::iter::once(encoder.finish()));
@@ -2223,6 +2240,15 @@ impl Engine {
                 &mut encoder,
                 self.texture_resources.as_ref(),
             );
+            if let Some(particles) = &self.particle_renderer {
+                particles.draw(
+                    &gpu.device,
+                    &mut encoder,
+                    (target, gpu.config.format),
+                    Some((&gpu.depth_view, crate::renderer::DEPTH_FORMAT)),
+                    timer,
+                );
+            }
             gpu.queue.submit(std::iter::once(encoder.finish()));
         }
     }
