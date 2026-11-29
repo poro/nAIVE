@@ -1,0 +1,19 @@
+events:
+  moths.wave_started:
+    description: "A wave of moths was released around the island"
+    fields: [wave, count]
+  moths.wave_cleared:
+    description: "Every moth in the wave burned"
+    fields: [wave]
+  moths.overheated:
+    description: "The beam overheated and must cool"
+    fields: []
+  moths.flare:
+    description: "The keeper dropped a flare"
+    fields: []
+  moths.won:
+    description: "All three waves burned"
+    fields: [kills]
+  moths.lost:
+    description: "The moths smothered the lamp"
+    fields: [wave]

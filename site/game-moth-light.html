@@ -1,0 +1,110 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Lamp Against the Moths — nAIVE Engine</title>
+<meta name="description" content="Lamp Against the Moths: a 10,000-moth GPU swarm game built with the nAIVE engine in one agent session, with its tests, benchmark and the engine bugs it found.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;700&family=Inter:wght@300;400;500;600;700;800;900&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/css/style.css">
+</head>
+<body>
+
+<nav>
+  <div class="container">
+    <a href="/" class="logo"><span>n</span>AIVE</a>
+    <button class="menu-toggle" onclick="document.querySelector('.nav-links').classList.toggle('open')">☰</button>
+    <div class="nav-links">
+      <a href="/">Home</a>
+          <a href="/whitepaper.html">Whitepaper</a>
+          <a href="/#install">Install</a>
+          <a href="/architecture.html">Architecture</a>
+          <a href="/demos.html">Demos</a>
+          <a href="/games.html" class="active">Games</a>
+      <a href="https://github.com/poro/nAIVE" target="_blank" class="gh-btn">
+        <svg viewBox="0 0 24 24" fill="currentColor" width="18" height="18"><path d="M12 0C5.37 0 0 5.37 0 12c0 5.31 3.435 9.795 8.205 11.385.6.105.825-.255.825-.57 0-.285-.015-1.23-.015-2.235-3.015.555-3.795-.735-4.035-1.41-.135-.345-.72-1.41-1.23-1.695-.42-.225-1.02-.78-.015-.795.945-.015 1.62.87 1.845 1.23 1.08 1.815 2.805 1.305 3.495.99.105-.78.42-1.305.765-1.605-2.67-.3-5.46-1.335-5.46-5.925 0-1.305.465-2.385 1.23-3.225-.12-.3-.54-1.53.12-3.18 0 0 1.005-.315 3.3 1.23.96-.27 1.98-.405 3-.405s2.04.135 3 .405c2.295-1.56 3.3-1.23 3.3-1.23.66 1.65.24 2.88.12 3.18.765.84 1.23 1.905 1.23 3.225 0 4.605-2.805 5.625-5.475 5.925.435.375.81 1.095.81 2.22 0 1.605-.015 2.895-.015 3.3 0 .315.225.69.825.57A12.02 12.02 0 0024 12c0-6.63-5.37-12-12-12z"/></svg>
+        GitHub
+      </a>
+    </div>
+  </div>
+</nav>
+
+<div class="doc-page">
+  <div class="container container-narrow">
+    <div class="doc-header">
+      <h1>Lamp Against the Moths</h1>
+      <div class="doc-meta"><span>Game 4 &middot; Nov 28, 2026</span><span>A GPU-swarm game built in one session</span></div>
+    </div>
+    <div class="doc-content game-post">
+<p class="pitch">Night on a small island. Three waves of moths, 1,500, then 4,000, then 10,000, fly in over the water at the lighthouse lamp. Sweep the beam through them before they smother it, and don't let it overheat.</p>
+<div class="facts"><span>Game 4 of 10</span><span>GPU swarms</span><span>~10 min</span><span>nAIVE 0.1.26</span></div>
+
+<figure><img src="/media/games/moth-light/wave-3.jpg" alt="Top-down night view of a lighthouse on a small island, with six broad streams of glowing white moths converging on it and a bright beam sweeping through them" width="1280" height="720"><figcaption>Wave 3: about 9,500 moths from six directions, with the beam on. All of them are one <code>gpu_swarm</code>.</figcaption></figure>
+
+<h2>How to play</h2>
+<ul>
+<li>Aim the beam with the <strong>mouse</strong> or <strong>A / D</strong>.</li>
+<li>Hold the <strong>left button</strong> or <strong>Space</strong> to burn. 2.5 seconds of burning overheats the lamp; it has to cool before it will burn again.</li>
+<li><strong>E</strong> drops a flare where the beam points: it burns everything within 7&nbsp;m. Three per wave.</li>
+<li>Moths that reach the tower attack the lamp. Burn all three waves before it goes dark. <strong>R</strong> relights.</li>
+</ul>
+<pre><code>cd nAIVE/games/moth-light
+naive run
+naive test     # 7 headless tests</code></pre>
+
+<h2>How it was built</h2>
+<p>About 10 minutes of work, from creating the project at 11:23 PM to a finished game, tests, measurements and this post at 11:35 PM (Arizona time), most of it watching a bot play and rebalancing. The pull request waited until the next morning because the overnight run stopped after game 4. The moths are one <code>gpu_swarm</code> component with room for 12,000 members, and the game talks to it through the <code>swarm</code> Lua table:</p>
+<table>
+<tr><th>Feature</th><th>Where</th></tr>
+<tr><td><code>gpu_swarm</code> with <code>target_entity: lamp</code></td><td>Moths fly at the lamp, steer around the tower's collider with the swarm's flow field and keep apart from each other</td></tr>
+<tr><td><code>swarm.spawn</code></td><td>Each wave is released in 4, 5 and 6 groups around the island</td></tr>
+<tr><td><code>swarm.damage_line</code></td><td>The beam: a 24&nbsp;m line, damage per second times the frame time</td></tr>
+<tr><td><code>swarm.damage_sphere</code></td><td>Flares, and the tests' way of clearing a wave</td></tr>
+<tr><td><code>attack_damage</code> + <code>health</code>, <code>on_death</code></td><td>Moths at the tower wear the lamp down; the lamp dims with its health</td></tr>
+<tr><td><code>events.on("swarm.kills")</code>, <code>events.on("swarm.cleared")</code></td><td>Kill count, and the end of each wave</td></tr>
+<tr><td><code>camera.screen_to_ray</code>, <code>camera.shake</code>, <code>ui.flash</code></td><td>Mouse aim, and the flare's flash</td></tr>
+</table>
+<p>A bot played it over the command socket: it swept the beam clockwise, burned while the lamp was cool and dropped a flare every five seconds. With the first numbers (a longer, wider beam that killed in one frame) it won with the lamp at 97%, so the beam was shortened and made to overheat sooner, and the moths got faster.</p>
+
+<figure><img src="/media/games/moth-light/wave-1.jpg" alt="Wave 1: four loose clouds of moths approaching the island from the corners" width="1280" height="720"><figcaption>Wave 1: 1,500 moths in four groups.</figcaption></figure>
+
+<h2>Tests</h2>
+<p>Seven headless tests pass. Headless, swarms run on the CPU, so the moths really fly, attack and die. The tests check that wave 1 releases 1,500 moths after the countdown; holding the beam burns moths; 2.5 seconds of burning overheats it; moths reaching the tower hurt the lamp; clearing a wave (with <code>swarm.damage_sphere</code> from the test) sends 4,000 more; three cleared waves win with 15,500 kills; a 1-health lamp goes dark. They cover 46 seconds of game time in under half a second.</p>
+
+<h2>Measured</h2>
+<table>
+<tr><th>What</th><th>Result</th></tr>
+<tr><td><code>benchmark</code>, 600 frames offscreen, 2560&times;1440, Apple M4 Max, wave 1 (1,500 moths)</td><td>999, 1,037 and 1,057 fps</td></tr>
+<tr><td>The same with 10,000 moths (8,500 more spawned over the socket for the measurement)</td><td>1,001, 1,011 and 1,008 fps; the swarm's compute pass took 0.02&ndash;0.05&nbsp;ms of GPU time per frame</td></tr>
+<tr><td>Bot, final balance (two runs)</td><td>Won both, all 15,500 moths burned, lamp at 41.5% and 40.9%</td></tr>
+<tr><td>Bot, first balance</td><td>Won with the lamp at 96.8%</td></tr>
+<tr><td><code>naive test</code></td><td>7 passed, 0 failed</td></tr>
+</table>
+
+<figure><img src="/media/games/moth-light/dawn.jpg" alt="The win screen: Dawn. The lamp held: 15500 moths burned" width="1280" height="720"><figcaption>The end of a winning run.</figcaption></figure>
+
+<h2>What broke, and what's missing</h2>
+<ul>
+<li><strong><code>get_game_value</code> returns <code>true</code> for strings as well as tables</strong>, so a test waiting for <code>game.state ~= "fighting"</code> passed immediately. The tests now follow numbers, booleans and events.</li>
+<li><strong>Swarm damage is per call.</strong> Called every frame, a <code>damage_line</code> beam does more damage at higher frame rates, so the game multiplies by the frame time itself.</li>
+<li><strong>Swarm kill counts arrive as floats</strong>, so the first HUD read "Burned 6037.0".</li>
+<li>Swarm members can't be read from Lua (they live on the GPU), so the bot can't aim at moths; it sweeps.</li>
+<li>As in the earlier games, screenshots needed a <code>benchmark</code> frame first to refresh the HUD while the window wasn't being presented.</li>
+</ul>
+<p>The dev.log is filed as <a href="https://github.com/poro/nAIVE/issues/90">issue #90</a>.</p>
+<p><a href="/games.html">&larr; All games</a></p>
+
+    </div>
+  </div>
+</div>
+
+<footer>
+  <div class="container">
+    <p>nAIVE — AI-Native Interactive Visual Engine · Created by <a href="https://markollila.com" target="_blank">Mark Ollila</a> · <a href="https://github.com/poro/nAIVE" target="_blank">GitHub</a></p>
+  </div>
+</footer>
+
+</body>
+</html>
