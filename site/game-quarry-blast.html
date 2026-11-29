@@ -1,0 +1,100 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Quarry Blast — nAIVE Engine</title>
+<meta name="description" content="Quarry Blast: blast stacked stone blocks into a pit with three charges, built with the nAIVE engine, with its tests, benchmark and the engine bugs it found.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;700&family=Inter:wght@300;400;500;600;700;800;900&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/css/style.css">
+</head>
+<body>
+
+<nav>
+  <div class="container">
+    <a href="/" class="logo"><span>n</span>AIVE</a>
+    <button class="menu-toggle" onclick="document.querySelector('.nav-links').classList.toggle('open')">☰</button>
+    <div class="nav-links">
+      <a href="/">Home</a>
+          <a href="/whitepaper.html">Whitepaper</a>
+          <a href="/#install">Install</a>
+          <a href="/architecture.html">Architecture</a>
+          <a href="/demos.html">Demos</a>
+          <a href="/games.html" class="active">Games</a>
+      <a href="https://github.com/poro/nAIVE" target="_blank" class="gh-btn">
+        <svg viewBox="0 0 24 24" fill="currentColor" width="18" height="18"><path d="M12 0C5.37 0 0 5.37 0 12c0 5.31 3.435 9.795 8.205 11.385.6.105.825-.255.825-.57 0-.285-.015-1.23-.015-2.235-3.015.555-3.795-.735-4.035-1.41-.135-.345-.72-1.41-1.23-1.695-.42-.225-1.02-.78-.015-.795.945-.015 1.62.87 1.845 1.23 1.08 1.815 2.805 1.305 3.495.99.105-.78.42-1.305.765-1.605-2.67-.3-5.46-1.335-5.46-5.925 0-1.305.465-2.385 1.23-3.225-.12-.3-.54-1.53.12-3.18 0 0 1.005-.315 3.3 1.23.96-.27 1.98-.405 3-.405s2.04.135 3 .405c2.295-1.56 3.3-1.23 3.3-1.23.66 1.65.24 2.88.12 3.18.765.84 1.23 1.905 1.23 3.225 0 4.605-2.805 5.625-5.475 5.925.435.375.81 1.095.81 2.22 0 1.605-.015 2.895-.015 3.3 0 .315.225.69.825.57A12.02 12.02 0 0024 12c0-6.63-5.37-12-12-12z"/></svg>
+        GitHub
+      </a>
+    </div>
+  </div>
+</nav>
+
+<div class="doc-page">
+  <div class="container container-narrow">
+    <div class="doc-header">
+      <h1>Quarry Blast</h1>
+      <div class="doc-meta"><span>Game 10 &middot; Nov 29, 2026</span><span>A physics-and-shake game built in one session</span></div>
+    </div>
+    <div class="doc-content game-post">
+<p class="pitch">Three towers of stone blocks stand on a quarry ledge. You have three charges. Place each one and set it off to throw the blocks into the pit below: 16 of the 24 to clear the quarry.</p>
+<div class="facts"><span>Game 10 of 10</span><span>Physics impulses &amp; camera shake</span><span>~11 min</span><span>nAIVE 0.1.26</span></div>
+
+<figure><img src="/media/games/quarry-blast/blast.jpg" alt="Stone blocks flying outward from a charge under the middle tower on a pale stone ledge, with small dust cubes in the air and two towers still standing" width="1280" height="720"><figcaption>The first charge, a third of a second after it went off under the centre tower.</figcaption></figure>
+
+<h2>How to play</h2>
+<ul>
+<li><strong>Arrow keys</strong> or <strong>WASD</strong> move the red charge marker; <strong>Space</strong> sets it off.</li>
+<li>A charge throws every block within 3.5&nbsp;m away from it and upward, harder the closer it is. After each blast the blocks get 2.5 seconds to land.</li>
+<li>Get 16 blocks into the pit with three charges. <strong>R</strong> rebuilds the quarry.</li>
+</ul>
+<pre><code>cd nAIVE/games/quarry-blast
+naive run
+naive test     # 5 headless tests</code></pre>
+
+<h2>How it was built</h2>
+<p>About 11 minutes from creating the project at 11:29 AM (Arizona time) to a finished game, tests and post. <code>tools/gen_quarry.py</code> stacks 24 dynamic box bodies in three towers of eight; one Lua script does the rest.</p>
+<table>
+<tr><th>Feature</th><th>Where</th></tr>
+<tr><td>Dynamic rigid bodies, box colliders, friction</td><td>The towers stand, topple and fall into the pit</td></tr>
+<tr><td><code>physics.apply_impulse</code></td><td>A charge: a radial push plus lift for every block in range</td></tr>
+<tr><td><code>camera.shake</code>, <code>ui.flash</code></td><td>Each blast</td></tr>
+<tr><td><code>entity.spawn</code>, <code>set_position</code>, <code>destroy</code></td><td>Dust: 14 small tumbling cubes per blast, moved by Lua and removed after 2 seconds (particles aren't drawn in 0.1.26)</td></tr>
+<tr><td><code>scene.find_by_tag</code>, <code>ui</code></td><td>Counting the blocks in the pit, HUD</td></tr>
+</table>
+
+<h2>Tests</h2>
+<p>Five headless tests pass with the real physics: the quarry starts stacked; a charge under a tower throws its blocks into the pit (8 of 8); a charge 6&nbsp;m away moves nothing but uses a charge; three wasted charges lose; a charge under each tower clears the quarry (16 of 24 in the test).</p>
+
+<h2>Measured</h2>
+<table>
+<tr><th>What</th><th>Result</th></tr>
+<tr><td><code>benchmark</code>, 300 frames offscreen, 2560&times;1440, Apple M4 Max, from the standing towers</td><td>848, 457 and 496 fps</td></tr>
+<tr><td>The same three charges played in the engine over the socket</td><td>All 24 blocks in the pit (the headless test with exact timing gets 16; key holds over the socket aren't frame-exact, so the charges land a little differently)</td></tr>
+<tr><td><code>naive test</code></td><td>5 passed, 0 failed</td></tr>
+</table>
+
+<figure><img src="/media/games/quarry-blast/cleared.jpg" alt="The cleared ledge with the message Cleared! 24 blocks in the pit" width="1280" height="720"><figcaption>After the third charge.</figcaption></figure>
+
+<h2>What broke, and what's missing</h2>
+<ul>
+<li><strong>Particles aren't drawn</strong>, so the dust is spawned cubes. This is the engine gap the series hit most often (games 1, 2, 3 and 10).</li>
+<li><code>wait_for_event</code> returns at once for an event that's already in the log, so tests that wait for a second occurrence have to wait another way.</li>
+<li>Headless and windowed runs with "the same" input can differ when the input comes over the socket, because key timing isn't frame-exact.</li>
+</ul>
+<p>The dev.log is filed as <a href="https://github.com/poro/nAIVE/issues/102">issue #102</a>.</p>
+<p><a href="/games.html">&larr; All games</a></p>
+
+    </div>
+  </div>
+</div>
+
+<footer>
+  <div class="container">
+    <p>nAIVE — AI-Native Interactive Visual Engine · Created by <a href="https://markollila.com" target="_blank">Mark Ollila</a> · <a href="https://github.com/poro/nAIVE" target="_blank">GitHub</a></p>
+  </div>
+</footer>
+
+</body>
+</html>
