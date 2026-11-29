@@ -1,0 +1,104 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Thermal Glider — nAIVE Engine</title>
+<meta name="description" content="Thermal Glider: a paper-glider game over terrain generated with mesh.create, built with the nAIVE engine, with its tests, benchmark and the engine bugs it found.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;700&family=Inter:wght@300;400;500;600;700;800;900&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/css/style.css">
+</head>
+<body>
+
+<nav>
+  <div class="container">
+    <a href="/" class="logo"><span>n</span>AIVE</a>
+    <button class="menu-toggle" onclick="document.querySelector('.nav-links').classList.toggle('open')">☰</button>
+    <div class="nav-links">
+      <a href="/">Home</a>
+          <a href="/whitepaper.html">Whitepaper</a>
+          <a href="/#install">Install</a>
+          <a href="/architecture.html">Architecture</a>
+          <a href="/demos.html">Demos</a>
+          <a href="/games.html" class="active">Games</a>
+      <a href="https://github.com/poro/nAIVE" target="_blank" class="gh-btn">
+        <svg viewBox="0 0 24 24" fill="currentColor" width="18" height="18"><path d="M12 0C5.37 0 0 5.37 0 12c0 5.31 3.435 9.795 8.205 11.385.6.105.825-.255.825-.57 0-.285-.015-1.23-.015-2.235-3.015.555-3.795-.735-4.035-1.41-.135-.345-.72-1.41-1.23-1.695-.42-.225-1.02-.78-.015-.795.945-.015 1.62.87 1.845 1.23 1.08 1.815 2.805 1.305 3.495.99.105-.78.42-1.305.765-1.605-2.67-.3-5.46-1.335-5.46-5.925 0-1.305.465-2.385 1.23-3.225-.12-.3-.54-1.53.12-3.18 0 0 1.005-.315 3.3 1.23.96-.27 1.98-.405 3-.405s2.04.135 3 .405c2.295-1.56 3.3-1.23 3.3-1.23.66 1.65.24 2.88.12 3.18.765.84 1.23 1.905 1.23 3.225 0 4.605-2.805 5.625-5.475 5.925.435.375.81 1.095.81 2.22 0 1.605-.015 2.895-.015 3.3 0 .315.225.69.825.57A12.02 12.02 0 0024 12c0-6.63-5.37-12-12-12z"/></svg>
+        GitHub
+      </a>
+    </div>
+  </div>
+</nav>
+
+<div class="doc-page">
+  <div class="container container-narrow">
+    <div class="doc-header">
+      <h1>Thermal Glider</h1>
+      <div class="doc-meta"><span>Game 8 &middot; Nov 29, 2026</span><span>A procedural-mesh game built in one session</span></div>
+    </div>
+    <div class="doc-content game-post">
+<p class="pitch">Fly a paper glider down a hazy valley and through eight rings. Diving buys speed, climbing spends it, and thermals (the spiralling motes) carry you back up. The valley, the rings and the glider are all meshes the game builds from Lua when it starts.</p>
+<div class="facts"><span>Game 8 of 10</span><span>Procedural meshes</span><span>~13 min</span><span>nAIVE 0.1.26</span></div>
+
+<figure><img src="/media/games/thermal-glider/thermal.jpg" alt="A white paper glider flying over green and grey hills toward a row of thin yellow rings, with a green ring just passed and snowy mountains in the haze behind" width="1280" height="720"><figcaption>Mid-course in a thermal, with ring 5 just flown (green) and the rest ahead. Terrain, rings and glider are runtime meshes.</figcaption></figure>
+
+<h2>How to play</h2>
+<ul>
+<li><strong>W</strong> (or Up) dives, <strong>S</strong> (or Down) climbs, <strong>A / D</strong> turn.</li>
+<li>Fly through the rings in order; the orange square marks the next one. A dive trades height for speed; below about 9&nbsp;m/s the glider stalls and the nose drops.</li>
+<li>Thermals, the columns of rising motes, lift you about 6&nbsp;m/s. Hit the ground or fly out into the haze and the flight is over. <strong>R</strong> flies again.</li>
+</ul>
+<pre><code>cd nAIVE/games/thermal-glider
+naive run
+naive test     # 6 headless tests</code></pre>
+
+<h2>How it was built</h2>
+<p>About 13 minutes from creating the project at 11:12 AM (Arizona time) to a finished game, tests and post. One Lua script does it all at start-up, with <code>mesh.create</code> and <code>entity.spawn("&hellip;", "runtime:&hellip;")</code>:</p>
+<table>
+<tr><th>Mesh</th><th>How</th></tr>
+<tr><td>Valley</td><td>A 73&times;73 grid over 160&nbsp;m whose heights come from value noise (two octaves) plus a rim of mountains, split into four meshes by height (sand, grass, rock, snow). <code>mesh.create</code> gives every vertex an upward normal, so colour by height is what makes the shape readable.</td></tr>
+<tr><td>Rings</td><td>A thin torus, 40 &times; 6 segments, 5&nbsp;m across, built once and spawned eight times</td></tr>
+<tr><td>Glider</td><td>Five vertices: two wings and a keel</td></tr>
+</table>
+<p>The same height function decides when the glider hits the ground, so the flight is tested headless without any mesh or collider. Thermal motes, the chase camera and the glider are moved from Lua every frame; the next-ring marker uses <code>camera.world_to_screen</code>.</p>
+<p>A bot flew it over the command socket: turn toward the next ring, dive or climb toward its height, climb when low. With the first course (3.6&nbsp;m rings, 53&deg; turns between them, tighter than the glider can turn) it circled and never reached ring 3; with 5&nbsp;m rings and a gentler course it flies all eight.</p>
+
+<figure><img src="/media/games/thermal-glider/valley.jpg" alt="The start of a flight: the paper glider behind a line of thin yellow rings over the valley" width="1280" height="720"><figcaption>The start of a flight.</figcaption></figure>
+
+<h2>Tests</h2>
+<p>Six headless tests pass: the course has eight rings and the start is well above the ground; flying level from the start goes through ring 1; a long dive crashes; a dive gains speed; a thermal under the start lifts the glider more than 3&nbsp;m in 1.5&nbsp;s; a one-ring course is won at the first ring.</p>
+
+<h2>Measured</h2>
+<table>
+<tr><th>What</th><th>Result</th></tr>
+<tr><td><code>benchmark</code>, 120 frames offscreen, 2560&times;1440, Apple M4 Max</td><td>1,005, 997 and 685 fps. The glider keeps flying during a benchmark, so each run sees a different view.</td></tr>
+<tr><td>Bot, final course (two flights)</td><td>8 of 8 rings both times, in 15 and 14 seconds</td></tr>
+<tr><td>Bot, first course</td><td>2 of 8 rings, then circling</td></tr>
+<tr><td><code>naive test</code></td><td>6 passed, 0 failed</td></tr>
+</table>
+
+
+<h2>What broke, and what's missing</h2>
+<ul>
+<li><strong><code>mesh.create</code> has no normals</strong>: every vertex points up, so hills aren't shaded.</li>
+<li><strong>A just-spawned entity can't be changed in the same frame.</strong> <code>entity.spawn</code> is applied at the end of the frame, so a <code>set_rotation</code> right after it does nothing, silently. The rings first came out lying flat and are now turned a frame later.</li>
+<li>The built-in torus can't be thin (its tube scales with the ring), hence the generated ring.</li>
+<li>Runtime meshes can't have colliders, so the ground check is Lua.</li>
+<li><strong>The end screen couldn't be captured.</strong> After the win, <code>capture_frame</code> with <code>include_ui</code> showed no HUD at all, even after <code>benchmark</code> frames, though the game state said won and the script was drawing. The earlier games' workaround didn't help here, so this post has two screenshots.</li>
+</ul>
+<p>The dev.log is filed as <a href="https://github.com/poro/nAIVE/issues/99">issue #99</a>.</p>
+<p><a href="/games.html">&larr; All games</a></p>
+
+    </div>
+  </div>
+</div>
+
+<footer>
+  <div class="container">
+    <p>nAIVE — AI-Native Interactive Visual Engine · Created by <a href="https://markollila.com" target="_blank">Mark Ollila</a> · <a href="https://github.com/poro/nAIVE" target="_blank">GitHub</a></p>
+  </div>
+</footer>
+
+</body>
+</html>

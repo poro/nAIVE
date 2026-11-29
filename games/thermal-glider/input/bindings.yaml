@@ -1,0 +1,15 @@
+actions:
+  dive:
+    - W
+    - ArrowUp
+  climb:
+    - S
+    - ArrowDown
+  turn_left:
+    - A
+    - ArrowLeft
+  turn_right:
+    - D
+    - ArrowRight
+  restart:
+    - R

@@ -1,0 +1,10 @@
+events:
+  glider.ring:
+    description: "The glider flew through the next ring"
+    fields: [ring]
+  glider.crashed:
+    description: "The glider hit the ground or left the valley"
+    fields: [why]
+  glider.won:
+    description: "Every ring flown"
+    fields: []
