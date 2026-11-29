@@ -1,0 +1,29 @@
+actions:
+  move_forward:
+    - W
+  move_backward:
+    - S
+  move_left:
+    - A
+  move_right:
+    - D
+  rise:
+    - E
+    - Space
+  sink:
+    - Q
+    - ShiftLeft
+  look_left:
+    - ArrowLeft
+  look_right:
+    - ArrowRight
+  look_up:
+    - ArrowUp
+  look_down:
+    - ArrowDown
+  photo:
+    - F
+    - Enter
+    - Left
+  restart:
+    - R

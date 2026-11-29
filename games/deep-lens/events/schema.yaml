@@ -1,0 +1,10 @@
+events:
+  lens.photo:
+    description: "The diver took a photo; points for the best subject in frame"
+    fields: [subject, points]
+  lens.won:
+    description: "The dive ended with the target score"
+    fields: [score]
+  lens.lost:
+    description: "The dive ended short of the target"
+    fields: [score]

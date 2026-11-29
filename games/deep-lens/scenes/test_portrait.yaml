@@ -1,0 +1,169 @@
+name: "test: a lantern in frame"
+settings:
+  ambient_light: [0.02, 0.04, 0.07]
+  gravity: [0, -9.81, 0]
+  fog:
+    enabled: true
+    color: [0.0, 0.03, 0.06]
+    density: 0.025
+  sky:
+    zenith: [0.0, 0.05, 0.10]
+    horizon: [0.0, 0.02, 0.05]
+    ground: [0.0, 0.0, 0.01]
+    intensity: 0.4
+
+entities:
+  - id: diver
+    tags: [film_8, oxygen_180]
+    components:
+      transform:
+        position: [0, 8, 7]
+        rotation: [0, 0, 0]
+      camera:
+        fov: 60
+        near: 0.1
+        far: 200
+        role: main
+      point_light:
+        color: [0.6, 0.8, 1.0]
+        intensity: 12
+        range: 14
+      script:
+        source: logic/diver.lua
+  - id: seafloor
+    components:
+      transform:
+        position: [0, -0.5, 0]
+        scale: [120, 1, 120]
+      mesh_renderer:
+        mesh: procedural:cube
+        material: assets/materials/sand.yaml
+  - id: rock_1
+    components:
+      transform:
+        position: [10.0, 0.3, 0.0]
+        scale: [2, 1.2, 2]
+      mesh_renderer:
+        mesh: procedural:sphere
+        material: assets/materials/rock.yaml
+  - id: rock_2
+    components:
+      transform:
+        position: [15.3, 0.3, 7.4]
+        scale: [3, 2.0, 4]
+      mesh_renderer:
+        mesh: procedural:sphere
+        material: assets/materials/rock.yaml
+  - id: rock_3
+    components:
+      transform:
+        position: [15.0, 0.3, 18.8]
+        scale: [4, 2.8, 3]
+      mesh_renderer:
+        mesh: procedural:sphere
+        material: assets/materials/rock.yaml
+  - id: rock_4
+    components:
+      transform:
+        position: [6.9, 0.3, 30.2]
+        scale: [2, 3.6000000000000005, 2]
+      mesh_renderer:
+        mesh: procedural:sphere
+        material: assets/materials/rock.yaml
+  - id: rock_5
+    components:
+      transform:
+        position: [-2.9, 0.3, 12.7]
+        scale: [3, 1.2, 4]
+      mesh_renderer:
+        mesh: procedural:sphere
+        material: assets/materials/rock.yaml
+  - id: rock_6
+    components:
+      transform:
+        position: [-12.5, 0.3, 15.6]
+        scale: [4, 2.0, 3]
+      mesh_renderer:
+        mesh: procedural:sphere
+        material: assets/materials/rock.yaml
+  - id: rock_7
+    components:
+      transform:
+        position: [-24.3, 0.3, 11.7]
+        scale: [2, 2.8, 2]
+      mesh_renderer:
+        mesh: procedural:sphere
+        material: assets/materials/rock.yaml
+  - id: rock_8
+    components:
+      transform:
+        position: [-34.0, 0.3, 0.0]
+        scale: [3, 3.6000000000000005, 4]
+      mesh_renderer:
+        mesh: procedural:sphere
+        material: assets/materials/rock.yaml
+  - id: rock_9
+    components:
+      transform:
+        position: [-14.4, 0.3, -6.9]
+        scale: [4, 1.2, 3]
+      mesh_renderer:
+        mesh: procedural:sphere
+        material: assets/materials/rock.yaml
+  - id: rock_10
+    components:
+      transform:
+        position: [-14.3, 0.3, -18.0]
+        scale: [2, 2.0, 2]
+      mesh_renderer:
+        mesh: procedural:sphere
+        material: assets/materials/rock.yaml
+  - id: rock_11
+    components:
+      transform:
+        position: [-6.7, 0.3, -29.2]
+        scale: [3, 2.8, 4]
+      mesh_renderer:
+        mesh: procedural:sphere
+        material: assets/materials/rock.yaml
+  - id: rock_12
+    components:
+      transform:
+        position: [2.7, 0.3, -11.7]
+        scale: [4, 3.6000000000000005, 3]
+      mesh_renderer:
+        mesh: procedural:sphere
+        material: assets/materials/rock.yaml
+  - id: rock_13
+    components:
+      transform:
+        position: [11.8, 0.3, -14.9]
+        scale: [2, 1.2, 2]
+      mesh_renderer:
+        mesh: procedural:sphere
+        material: assets/materials/rock.yaml
+  - id: rock_14
+    components:
+      transform:
+        position: [23.4, 0.3, -11.3]
+        scale: [3, 2.0, 4]
+      mesh_renderer:
+        mesh: procedural:sphere
+        material: assets/materials/rock.yaml
+  - id: marine_snow
+    components:
+      transform:
+        position: [0, 0, 0]
+      gaussian_splat:
+        source: assets/splats/marine_snow.ply
+      script:
+        source: logic/snow.lua
+  - id: jelly_1
+    tags: [jelly, lantern, rarity_20, drift_0]
+    components:
+      transform:
+        position: [0.00, 8.00, 0.00]
+      gaussian_splat:
+        source: assets/splats/lantern_jelly.ply
+      script:
+        source: logic/jelly.lua
