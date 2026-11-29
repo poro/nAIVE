@@ -1,0 +1,60 @@
+# Dev Log — Thermal Glider
+
+## Engine Version
+nAIVE v0.1.26 (Homebrew build), macOS, Apple M4 Max
+
+## Game Type
+Flying: steer a paper glider through eight rings over a valley the game
+generates at start-up; thermals lift you.
+
+## Agent
+Claude (Opus 5.5) in Claude Code, working alone; engine driven over the
+command socket.
+
+## Date
+2026-11-29, 11:12 to about 11:25 AM Arizona time.
+
+---
+
+## What Worked Well
+- `mesh.create` + `entity.spawn("runtime:...")` built everything shaped:
+  a 73x73-vertex terrain in four height bands (5,329 vertices each), a
+  thin ring (240 vertices) and the paper glider (5 vertices), all from Lua
+  at start-up, in one frame.
+- The same Lua height function draws the terrain and decides crashes, so
+  the flight rules test headless without any mesh or collider.
+- A chase camera is just a camera entity moved from Lua every frame.
+- A steering bot over the socket (turn toward the next ring, dive or climb
+  toward its height, climb when low) flies the whole course.
+
+## Pain Points
+- **`mesh.create` gives every vertex an upward normal** and takes no
+  normals, so slopes aren't shaded: the terrain is coloured by height band
+  (sand, grass, rock, snow) to read at all.
+- **`entity.spawn` is applied at the end of the frame**, so
+  `entity.set_rotation` on a just-spawned entity silently does nothing.
+  The rings first came out lying flat; they are turned on a later frame.
+- The built-in torus can't be made thin (its tube scales with the ring),
+  so the rings are a generated mesh.
+- First balance: rings 3.6 m across with 53-degree turns between them were
+  tighter than the glider's turning circle; the bot circled. Rings are now
+  5 m and the course swings less.
+- No collider from a runtime mesh (trimesh colliders need a mesh asset), so
+  terrain collision is in Lua.
+
+## Missing Features
+- Normals (or computed normals) for `mesh.create`.
+- Applying transforms queued against a spawn in the same frame.
+- Trimesh colliders from runtime meshes.
+
+## Performance Notes
+- `benchmark`, 120 frames offscreen at 2560x1440: 1,005, 997 and 685 fps
+  (the glider keeps flying during the benchmark).
+
+## Overall Rating
+Rating: 4/5
+Notes: Procedural meshes from Lua were straightforward; the flat normals
+and deferred spawns were the surprises.
+
+
+## Submitted: 2026-11-29 10:20 — https://github.com/poro/nAIVE/issues/99
