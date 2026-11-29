@@ -1,0 +1,13 @@
+events:
+  lanes.hit:
+    description: "A lantern was lit on time"
+    fields: [lane, grade]
+  lanes.miss:
+    description: "A lantern drifted past the line"
+    fields: [lane]
+  lanes.won:
+    description: "Every lantern rose with health left"
+    fields: [score]
+  lanes.lost:
+    description: "Eight misses: the river went dark"
+    fields: [score]

@@ -1,0 +1,267 @@
+name: "Lantern Lanes"
+settings:
+  ambient_light: [0.06, 0.06, 0.10]
+  gravity: [0, -9.81, 0]
+  sky:
+    zenith: [0.02, 0.03, 0.10]
+    horizon: [0.25, 0.15, 0.30]
+    ground: [0.02, 0.02, 0.04]
+    intensity: 0.6
+
+entities:
+  - id: conductor
+    components:
+      transform:
+        position: [0, 0, 0]
+      script:
+        source: logic/lanes.lua
+  - id: main_camera
+    components:
+      transform:
+        position: [0, 3.0, 14]
+        rotation: [6, 0, 0]
+      camera:
+        fov: 60
+        near: 0.1
+        far: 300
+        role: main
+  - id: river
+    components:
+      transform:
+        position: [0, -0.1, -20]
+        scale: [200, 0.2, 80]
+      mesh_renderer:
+        mesh: procedural:cube
+        material: assets/materials/river.yaml
+  - id: far_bank
+    components:
+      transform:
+        position: [0, 1.0, -55]
+        scale: [200, 3, 10]
+      mesh_renderer:
+        mesh: procedural:cube
+        material: assets/materials/bank.yaml
+  - id: sky_lantern_1
+    tags: [sky_lantern]
+    components:
+      transform:
+        position: [-18.0, -3, -8]
+        scale: [0.7, 0.9, 0.7]
+      mesh_renderer:
+        mesh: procedural:sphere
+        material: assets/materials/lantern.yaml
+        cast_shadows: false
+      point_light:
+        color: [1.0, 0.6, 0.3]
+        intensity: 0
+        range: 6
+  - id: sky_lantern_2
+    tags: [sky_lantern]
+    components:
+      transform:
+        position: [-15.1, -3, -15]
+        scale: [0.7, 0.9, 0.7]
+      mesh_renderer:
+        mesh: procedural:sphere
+        material: assets/materials/lantern.yaml
+        cast_shadows: false
+      point_light:
+        color: [1.0, 0.6, 0.3]
+        intensity: 0
+        range: 6
+  - id: sky_lantern_3
+    tags: [sky_lantern]
+    components:
+      transform:
+        position: [-12.2, -3, -22]
+        scale: [0.7, 0.9, 0.7]
+      mesh_renderer:
+        mesh: procedural:sphere
+        material: assets/materials/lantern.yaml
+        cast_shadows: false
+      point_light:
+        color: [1.0, 0.6, 0.3]
+        intensity: 0
+        range: 6
+  - id: sky_lantern_4
+    tags: [sky_lantern]
+    components:
+      transform:
+        position: [-10.8, -3, -29]
+        scale: [0.7, 0.9, 0.7]
+      mesh_renderer:
+        mesh: procedural:sphere
+        material: assets/materials/lantern.yaml
+        cast_shadows: false
+      point_light:
+        color: [1.0, 0.6, 0.3]
+        intensity: 0
+        range: 6
+  - id: sky_lantern_5
+    tags: [sky_lantern]
+    components:
+      transform:
+        position: [-7.9, -3, -14]
+        scale: [0.7, 0.9, 0.7]
+      mesh_renderer:
+        mesh: procedural:sphere
+        material: assets/materials/lantern.yaml
+        cast_shadows: false
+      point_light:
+        color: [1.0, 0.6, 0.3]
+        intensity: 0
+        range: 6
+  - id: sky_lantern_6
+    tags: [sky_lantern]
+    components:
+      transform:
+        position: [-5.0, -3, -21]
+        scale: [0.7, 0.9, 0.7]
+      mesh_renderer:
+        mesh: procedural:sphere
+        material: assets/materials/lantern.yaml
+        cast_shadows: false
+      point_light:
+        color: [1.0, 0.6, 0.3]
+        intensity: 0
+        range: 6
+  - id: sky_lantern_7
+    tags: [sky_lantern]
+    components:
+      transform:
+        position: [-3.6, -3, -28]
+        scale: [0.7, 0.9, 0.7]
+      mesh_renderer:
+        mesh: procedural:sphere
+        material: assets/materials/lantern.yaml
+        cast_shadows: false
+      point_light:
+        color: [1.0, 0.6, 0.3]
+        intensity: 0
+        range: 6
+  - id: sky_lantern_8
+    tags: [sky_lantern]
+    components:
+      transform:
+        position: [-0.7, -3, -13]
+        scale: [0.7, 0.9, 0.7]
+      mesh_renderer:
+        mesh: procedural:sphere
+        material: assets/materials/lantern.yaml
+        cast_shadows: false
+      point_light:
+        color: [1.0, 0.6, 0.3]
+        intensity: 0
+        range: 6
+  - id: sky_lantern_9
+    tags: [sky_lantern]
+    components:
+      transform:
+        position: [2.2, -3, -20]
+        scale: [0.7, 0.9, 0.7]
+      mesh_renderer:
+        mesh: procedural:sphere
+        material: assets/materials/lantern.yaml
+        cast_shadows: false
+      point_light:
+        color: [1.0, 0.6, 0.3]
+        intensity: 0
+        range: 6
+  - id: sky_lantern_10
+    tags: [sky_lantern]
+    components:
+      transform:
+        position: [3.6, -3, -27]
+        scale: [0.7, 0.9, 0.7]
+      mesh_renderer:
+        mesh: procedural:sphere
+        material: assets/materials/lantern.yaml
+        cast_shadows: false
+      point_light:
+        color: [1.0, 0.6, 0.3]
+        intensity: 0
+        range: 6
+  - id: sky_lantern_11
+    tags: [sky_lantern]
+    components:
+      transform:
+        position: [6.5, -3, -12]
+        scale: [0.7, 0.9, 0.7]
+      mesh_renderer:
+        mesh: procedural:sphere
+        material: assets/materials/lantern.yaml
+        cast_shadows: false
+      point_light:
+        color: [1.0, 0.6, 0.3]
+        intensity: 0
+        range: 6
+  - id: sky_lantern_12
+    tags: [sky_lantern]
+    components:
+      transform:
+        position: [9.4, -3, -19]
+        scale: [0.7, 0.9, 0.7]
+      mesh_renderer:
+        mesh: procedural:sphere
+        material: assets/materials/lantern.yaml
+        cast_shadows: false
+      point_light:
+        color: [1.0, 0.6, 0.3]
+        intensity: 0
+        range: 6
+  - id: sky_lantern_13
+    tags: [sky_lantern]
+    components:
+      transform:
+        position: [10.8, -3, -26]
+        scale: [0.7, 0.9, 0.7]
+      mesh_renderer:
+        mesh: procedural:sphere
+        material: assets/materials/lantern.yaml
+        cast_shadows: false
+      point_light:
+        color: [1.0, 0.6, 0.3]
+        intensity: 0
+        range: 6
+  - id: sky_lantern_14
+    tags: [sky_lantern]
+    components:
+      transform:
+        position: [13.7, -3, -11]
+        scale: [0.7, 0.9, 0.7]
+      mesh_renderer:
+        mesh: procedural:sphere
+        material: assets/materials/lantern.yaml
+        cast_shadows: false
+      point_light:
+        color: [1.0, 0.6, 0.3]
+        intensity: 0
+        range: 6
+  - id: sky_lantern_15
+    tags: [sky_lantern]
+    components:
+      transform:
+        position: [16.6, -3, -18]
+        scale: [0.7, 0.9, 0.7]
+      mesh_renderer:
+        mesh: procedural:sphere
+        material: assets/materials/lantern.yaml
+        cast_shadows: false
+      point_light:
+        color: [1.0, 0.6, 0.3]
+        intensity: 0
+        range: 6
+  - id: sky_lantern_16
+    tags: [sky_lantern]
+    components:
+      transform:
+        position: [18.0, -3, -25]
+        scale: [0.7, 0.9, 0.7]
+      mesh_renderer:
+        mesh: procedural:sphere
+        material: assets/materials/lantern.yaml
+        cast_shadows: false
+      point_light:
+        color: [1.0, 0.6, 0.3]
+        intensity: 0
+        range: 6
