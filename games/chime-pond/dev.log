@@ -1,0 +1,64 @@
+# Dev Log — Chime Pond
+
+## Engine Version
+nAIVE v0.1.26 (Homebrew build), macOS, Apple M4 Max
+
+## Game Type
+Puzzle: strike stones on a pond so their chiming ripples reach every gold
+stone within a strike budget. Three ponds, each its own scene.
+
+## Agent
+Claude (Opus 5.5) in Claude Code, working alone; engine driven over the
+command socket.
+
+## Date
+2026-11-29, 10:59 to about 11:15 AM Arizona time.
+
+---
+
+## What Worked Well
+- The ripple is all events: the pond emits `chime.strike`, each stone
+  listens with `events.on`, rings, and emits `chime.rang`, which its
+  neighbours hear. 35 stones, no central ripple code.
+- `audio.play_sfx` and `audio.play_music` with WAVs the game synthesizes
+  (`tools/gen_sounds.py`): three chime pitches by stone size, a gold chime,
+  a tap for open water, a clear arpeggio and a looping pond drone.
+- Levels as scenes: `scene.load("scenes/level_2.yaml")` when a pond is
+  cleared and N is pressed; each scene's pond entity carries its level
+  number and strike budget as tags.
+- Mouse picking: `camera.screen_to_ray` + `physics.hitscan` find the
+  clicked stone's collider.
+- The headless tests play the generated solutions with the arrow keys and
+  Space, and check the ripple rules exactly on a small hand-made board.
+
+## Pain Points
+- **`naive run` writes two WAV files into the project.** On every start
+  the engine generates `assets/audio/collision.wav` and
+  `assets/audio/cosmic_ambient.wav` in whatever project it runs
+  (`audio_gen::generate_default_sounds`, called from `engine.rs`). The
+  first four games committed them without meaning to; this pull request
+  removes them and adds them to each game's `.gitignore`.
+- Event payload numbers are fine for `events.on` listeners, but
+  `event_occurred` filters still only match strings, so payloads meant for
+  tests carry strings.
+- No pitch or pan control in `audio.play_sfx`: each pitch is its own file.
+- 35 stones each with a `point_light` (dark unless ringing) bring the
+  `benchmark` down to about 300 fps, versus 1,000+ for the earlier games.
+
+## Workarounds
+- String payloads for events tests filter on.
+
+## Missing Features
+- `play_sfx` pitch (playback rate) and pan.
+- A setting or flag to stop the engine writing default sounds.
+
+## Performance Notes
+- `benchmark`, 300 frames offscreen at 2560x1440: 289-305 fps.
+
+## Overall Rating
+Rating: 4/5
+Notes: Events and scene loading made the puzzle simple to build; the
+surprise was the engine writing files into the game.
+
+
+## Submitted: 2026-11-29 10:05 — https://github.com/poro/nAIVE/issues/94

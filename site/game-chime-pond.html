@@ -1,0 +1,108 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Chime Pond — nAIVE Engine</title>
+<meta name="description" content="Chime Pond: a ripple puzzle built with the nAIVE engine, where events carry the ripple and every sound is synthesized, with its tests, benchmark and the engine bugs it found.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;700&family=Inter:wght@300;400;500;600;700;800;900&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/css/style.css">
+</head>
+<body>
+
+<nav>
+  <div class="container">
+    <a href="/" class="logo"><span>n</span>AIVE</a>
+    <button class="menu-toggle" onclick="document.querySelector('.nav-links').classList.toggle('open')">☰</button>
+    <div class="nav-links">
+      <a href="/">Home</a>
+          <a href="/whitepaper.html">Whitepaper</a>
+          <a href="/#install">Install</a>
+          <a href="/architecture.html">Architecture</a>
+          <a href="/demos.html">Demos</a>
+          <a href="/games.html" class="active">Games</a>
+      <a href="https://github.com/poro/nAIVE" target="_blank" class="gh-btn">
+        <svg viewBox="0 0 24 24" fill="currentColor" width="18" height="18"><path d="M12 0C5.37 0 0 5.37 0 12c0 5.31 3.435 9.795 8.205 11.385.6.105.825-.255.825-.57 0-.285-.015-1.23-.015-2.235-3.015.555-3.795-.735-4.035-1.41-.135-.345-.72-1.41-1.23-1.695-.42-.225-1.02-.78-.015-.795.945-.015 1.62.87 1.845 1.23 1.08 1.815 2.805 1.305 3.495.99.105-.78.42-1.305.765-1.605-2.67-.3-5.46-1.335-5.46-5.925 0-1.305.465-2.385 1.23-3.225-.12-.3-.54-1.53.12-3.18 0 0 1.005-.315 3.3 1.23.96-.27 1.98-.405 3-.405s2.04.135 3 .405c2.295-1.56 3.3-1.23 3.3-1.23.66 1.65.24 2.88.12 3.18.765.84 1.23 1.905 1.23 3.225 0 4.605-2.805 5.625-5.475 5.925.435.375.81 1.095.81 2.22 0 1.605-.015 2.895-.015 3.3 0 .315.225.69.825.57A12.02 12.02 0 0024 12c0-6.63-5.37-12-12-12z"/></svg>
+        GitHub
+      </a>
+    </div>
+  </div>
+</nav>
+
+<div class="doc-page">
+  <div class="container container-narrow">
+    <div class="doc-header">
+      <h1>Chime Pond</h1>
+      <div class="doc-meta"><span>Game 6 &middot; Nov 29, 2026</span><span>An events-and-audio puzzle built in one session</span></div>
+    </div>
+    <div class="doc-content game-post">
+<p class="pitch">Stones sit on a still pond at dusk. Strike one and it chimes, and the chime ripples into its neighbours. Ring every gold stone before you run out of strikes. Three ponds.</p>
+<div class="facts"><span>Game 6 of 10</span><span>Events, audio &amp; scene loading</span><span>~16 min</span><span>nAIVE 0.1.26</span></div>
+
+<figure><img src="/media/games/chime-pond/ripple.jpg" alt="A grid of round grey stones on dark blue water, with a cluster of stones glowing white where a ripple is spreading and several gold stones, two of them lit" width="1280" height="720"><figcaption>Pond 3, a moment after a strike: the ripple (white) is spreading through a boulder's neighbours toward the gold.</figcaption></figure>
+
+<h2>How to play</h2>
+<ul>
+<li><strong>Arrow keys</strong> or <strong>WASD</strong> move the ring; <strong>Space</strong> or <strong>Enter</strong> strikes (or click a stone).</li>
+<li>A struck stone rings. <strong>Pebbles</strong> (small) stop there. <strong>Stones</strong> (medium) pass the ripple to their four neighbours, <strong>boulders</strong> (large) to all eight, and so on through the pond. Each stone rings once per strike.</li>
+<li>Ring every gold stone within the strike budget (2, then 3, then 3). Striking open water wastes a strike.</li>
+<li><strong>R</strong> retries a pond; <strong>N</strong> goes on to the next once it's cleared.</li>
+</ul>
+<pre><code>cd nAIVE/games/chime-pond
+naive run
+naive test     # 8 headless tests</code></pre>
+
+<h2>How it was built</h2>
+<p>About 16 minutes from creating the project at 10:59 AM (Arizona time) to the pull request. Three Python tools write everything that isn't Lua:</p>
+<ul>
+<li><code>tools/gen_boards.py</code> makes each 7&times;7 pond and brute-forces it: a board is kept only if some set of strikes rings every gold stone within the budget and no smaller set does. It also writes the tests that play those solutions.</li>
+<li><code>tools/gen_sounds.py</code> synthesizes every sound: three chime pitches (one per stone size), a gold chime, a dull tap for open water, a level-clear arpeggio and an 8-second pond drone.</li>
+</ul>
+<table>
+<tr><th>Feature</th><th>Where</th></tr>
+<tr><td><code>events.emit</code> / <code>events.on</code></td><td>The whole ripple: the pond emits <code>chime.strike</code>; every stone listens, rings and emits <code>chime.rang</code>, which its neighbours hear. There is no central ripple code.</td></tr>
+<tr><td><code>audio.play_sfx</code>, <code>audio.play_music</code></td><td>A note per ring by stone size, gold chimes, the clear arpeggio and the looping drone</td></tr>
+<tr><td><code>scene.load</code></td><td>Each pond is its own scene; its tags carry the level number and strike budget</td></tr>
+<tr><td><code>camera.screen_to_ray</code> + <code>physics.hitscan</code></td><td>Clicking a stone</td></tr>
+<tr><td><code>set_emission</code>, <code>set_light</code>, <code>ui</code></td><td>Stones glow as they ring; gold stays lit; HUD and messages</td></tr>
+</table>
+<p>In the engine, the agent played all three ponds over the command socket with injected arrow keys and Space, using the generator's solutions, and captured the screenshots.</p>
+
+<figure><img src="/media/games/chime-pond/pond-1-cleared.jpg" alt="Pond 1 cleared: five gold stones lit and the message The pond sings! Press N for the next pond" width="1280" height="720"><figcaption>Pond 1 cleared in its two strikes.</figcaption></figure>
+
+<h2>Tests</h2>
+<p>Eight headless tests pass. On a small hand-made board they check the rules exactly: a boulder rings its eight neighbours and a medium stone passes the ripple on (5 rings); a pebble stops it, and the last gold clears the pond; striking open water spends a strike and running out fails; a stone rings once per strike. The other four check that pond 1 starts ready and play each pond's generated solution with the arrow keys and Space.</p>
+
+<h2>Measured</h2>
+<table>
+<tr><th>What</th><th>Result</th></tr>
+<tr><td><code>benchmark</code>, 300 frames offscreen, 2560&times;1440, Apple M4 Max</td><td>305, 292 and 289 fps. Each of the 35 stones carries a point light, which costs more than anything in the earlier games</td></tr>
+<tr><td>Scripted play of all three ponds</td><td>All cleared with their generated solutions (5/5, 7/7 and 9/9 gold)</td></tr>
+<tr><td><code>naive test</code></td><td>8 passed, 0 failed</td></tr>
+</table>
+
+<figure><img src="/media/games/chime-pond/finale.jpg" alt="Pond 3 cleared with all nine gold stones lit and the message Every pond sings. You're done!" width="1280" height="720"><figcaption>The last pond cleared.</figcaption></figure>
+
+<h2>What broke, and what's missing</h2>
+<ul>
+<li><strong><code>naive run</code> writes two sound files into the project.</strong> On every start the engine generates <code>assets/audio/collision.wav</code> and <code>cosmic_ambient.wav</code> in the game's folder. The first four games committed them without meaning to; this game's pull request removes them and adds them to each game's <code>.gitignore</code>.</li>
+<li><code>audio.play_sfx</code> has no pitch or pan, so each note is its own file.</li>
+<li>Event payloads meant for test filters still have to be strings (<code>event_occurred</code> matches only strings).</li>
+</ul>
+<p>The dev.log is filed as <a href="https://github.com/poro/nAIVE/issues/94">issue #94</a>.</p>
+<p><a href="/games.html">&larr; All games</a></p>
+
+    </div>
+  </div>
+</div>
+
+<footer>
+  <div class="container">
+    <p>nAIVE — AI-Native Interactive Visual Engine · Created by <a href="https://markollila.com" target="_blank">Mark Ollila</a> · <a href="https://github.com/poro/nAIVE" target="_blank">GitHub</a></p>
+  </div>
+</footer>
+
+</body>
+</html>

@@ -1,0 +1,19 @@
+events:
+  pond.started:
+    description: "A pond (level) began"
+    fields: [level]
+  pond.struck:
+    description: "The player struck a cell"
+    fields: [row, col]
+  chime.strike:
+    description: "Ring this stone: the start of a ripple"
+    fields: [stone, strike]
+  chime.rang:
+    description: "A stone rang; its neighbours may ring next"
+    fields: [stone, row, col, size, strike]
+  pond.cleared:
+    description: "Every gold stone has rung"
+    fields: [level]
+  pond.failed:
+    description: "Out of strikes with gold still silent"
+    fields: [level]

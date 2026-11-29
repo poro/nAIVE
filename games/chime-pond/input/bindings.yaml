@@ -1,0 +1,22 @@
+actions:
+  up:
+    - ArrowUp
+    - W
+  down:
+    - ArrowDown
+    - S
+  left:
+    - ArrowLeft
+    - A
+  right:
+    - ArrowRight
+    - D
+  strike:
+    - Space
+    - Enter
+  click:
+    - Left
+  retry:
+    - R
+  next:
+    - N
