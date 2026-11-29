@@ -430,6 +430,11 @@ impl InputState {
         self.keys_just_pressed.contains(&key)
     }
 
+    /// The first key or button bound to `action`, if the bindings have one.
+    pub fn first_trigger(&self, action: &str) -> Option<&InputTrigger> {
+        self.bindings.actions.get(action)?.first()
+    }
+
     /// Inject synthetic key press (for MCP/testing).
     /// Cancels any pending release for the same key so last-write wins.
     pub fn inject_key_press(&mut self, key_name: &str) {
