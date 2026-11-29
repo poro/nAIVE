@@ -2110,6 +2110,10 @@ impl Engine {
             (&self.gpu, &self.scene_world, &self.camera_state)
         {
             let camera = crate::splat::SplatCamera::from(&camera_state.borrow().uniform);
+            let bin_tiles = self
+                .compiled_pipeline
+                .as_ref()
+                .is_some_and(|pipeline| pipeline.bins_splats());
             let entities: Vec<_> = scene_world
                 .borrow()
                 .world
@@ -2126,6 +2130,7 @@ impl Engine {
                 &gpu.queue,
                 camera,
                 &entities,
+                bin_tiles,
                 self.gpu_timer.as_ref(),
             );
         }

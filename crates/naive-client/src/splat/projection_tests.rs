@@ -43,10 +43,20 @@ fn f64_vector(v: [f32; 3]) -> DVec3 {
 
 /// What the draw should leave over a transparent black background.
 fn reference(splats: &[SplatPoint], model: Mat4, camera: &CameraUniform) -> Image {
+    reference_sized(splats, model, camera, [WIDTH, HEIGHT])
+}
+
+/// [`reference`] for a target of `size` pixels.
+fn reference_sized(
+    splats: &[SplatPoint],
+    model: Mat4,
+    camera: &CameraUniform,
+    [width, height]: [u32; 2],
+) -> Image {
     let view = f64_matrix(camera.view);
     let projection = f64_matrix(camera.projection);
     let model = f64_matrix(model.to_cols_array_2d());
-    let size = DVec2::new(f64::from(WIDTH), f64::from(HEIGHT));
+    let size = DVec2::new(f64::from(width), f64::from(height));
     // A view-space point's position in pixels, x right and y down.
     let pixel = |p: DVec3| {
         let clip = projection * p.extend(1.0);
@@ -59,7 +69,7 @@ fn reference(splats: &[SplatPoint], model: Mat4, camera: &CameraUniform) -> Imag
     let mut farthest_first: Vec<&SplatPoint> = splats.iter().collect();
     farthest_first.sort_by(|a, b| centre(a).z.total_cmp(&centre(b).z));
 
-    let mut image = vec![[0.0; 4]; (WIDTH * HEIGHT) as usize];
+    let mut image = vec![[0.0; 4]; (width * height) as usize];
     for splat in farthest_first {
         let opacity = f64::from(splat.opacity).min(MAX_ALPHA);
         let centre = centre(splat);
@@ -99,11 +109,14 @@ fn reference(splats: &[SplatPoint], model: Mat4, camera: &CameraUniform) -> Imag
                 }
             }
         }
-        let inverse = DMat2::from_cols(
+        let blurred = DMat2::from_cols(
             DVec2::new(screen[0][0] + LOW_PASS, screen[1][0]),
             DVec2::new(screen[0][1], screen[1][1] + LOW_PASS),
-        )
-        .inverse();
+        );
+        let inverse = blurred.inverse();
+        // Beyond this box alpha is below 1/255.
+        let reach = DVec2::new(blurred.x_axis.x, blurred.y_axis.y)
+            .map(|variance| (2.0 * (opacity / MIN_ALPHA).ln() * variance).sqrt() + 1.0);
 
         let at = pixel(centre);
         // Stored as sRGB; composited as linear light.
@@ -115,14 +128,16 @@ fn reference(splats: &[SplatPoint], model: Mat4, camera: &CameraUniform) -> Imag
                 ((c + 0.055) / 1.055).powf(2.4)
             }
         });
-        for row in 0..HEIGHT {
-            for column in 0..WIDTH {
+        let first = (at - reach).max(DVec2::ZERO).min(size);
+        let last = (at + reach).max(DVec2::ZERO).min(size);
+        for row in first.y as u32..last.y.ceil() as u32 {
+            for column in first.x as u32..last.x.ceil() as u32 {
                 let d = DVec2::new(f64::from(column) + 0.5, f64::from(row) + 0.5) - at;
                 let alpha = opacity * (-0.5 * d.dot(inverse * d)).exp();
                 if alpha < MIN_ALPHA {
                     continue;
                 }
-                let out = &mut image[(row * WIDTH + column) as usize];
+                let out = &mut image[(row * width + column) as usize];
                 for c in 0..3 {
                     out[c] = color[c] * alpha + out[c] * (1.0 - alpha);
                 }
@@ -600,4 +615,541 @@ fn gpu_splat_batches_draw_like_one_instance_per_splat() {
         .filter(|(a, b)| a != b)
         .count();
     assert_eq!(differ, 0, "pixels that differ between the draws");
+}
+
+/// How the splat pass draws the engine's splat shader.
+#[derive(Clone, Copy, PartialEq, Debug)]
+enum Raster {
+    Quads,
+    /// A screen tile at a time in compute (`raster`), with room for this
+    /// many (tile, splat) pairs per entity.
+    Tiles(u32),
+}
+
+/// Room for every pair the tests make.
+const ROOM: u32 = 1 << 22;
+
+/// The words of a buffer.
+fn read_words(device: &wgpu::Device, queue: &wgpu::Queue, buffer: &wgpu::Buffer) -> Vec<u32> {
+    let readback = device.create_buffer(&wgpu::BufferDescriptor {
+        label: None,
+        size: buffer.size(),
+        usage: wgpu::BufferUsages::COPY_DST | wgpu::BufferUsages::MAP_READ,
+        mapped_at_creation: false,
+    });
+    let mut encoder = device.create_command_encoder(&Default::default());
+    encoder.copy_buffer_to_buffer(buffer, 0, &readback, 0, buffer.size());
+    queue.submit(std::iter::once(encoder.finish()));
+    readback
+        .slice(..)
+        .map_async(wgpu::MapMode::Read, |result| result.unwrap());
+    device
+        .poll(wgpu::PollType::wait_indefinitely())
+        .expect("GPU poll");
+    let bytes = readback
+        .slice(..)
+        .get_mapped_range()
+        .expect("mapped readback");
+    bytemuck::cast_slice(&bytes).to_vec()
+}
+
+/// What a splat pass drew.
+struct Drawn {
+    image: Image,
+    depths: Vec<f32>,
+    camera: CameraUniform,
+    /// Whether the tile raster drew each entity, rather than its quads.
+    rasterized: Vec<bool>,
+}
+
+fn read_texture(
+    device: &wgpu::Device,
+    queue: &wgpu::Queue,
+    texture: &wgpu::Texture,
+    bytes_per_texel: u32,
+) -> Vec<u8> {
+    let (width, height) = (texture.width(), texture.height());
+    let row = width * bytes_per_texel;
+    let padded =
+        row.div_ceil(wgpu::COPY_BYTES_PER_ROW_ALIGNMENT) * wgpu::COPY_BYTES_PER_ROW_ALIGNMENT;
+    let readback = device.create_buffer(&wgpu::BufferDescriptor {
+        label: None,
+        size: u64::from(padded * height),
+        usage: wgpu::BufferUsages::COPY_DST | wgpu::BufferUsages::MAP_READ,
+        mapped_at_creation: false,
+    });
+    let mut encoder = device.create_command_encoder(&Default::default());
+    encoder.copy_texture_to_buffer(
+        texture.as_image_copy(),
+        wgpu::TexelCopyBufferInfo {
+            buffer: &readback,
+            layout: wgpu::TexelCopyBufferLayout {
+                offset: 0,
+                bytes_per_row: Some(padded),
+                rows_per_image: None,
+            },
+        },
+        texture.size(),
+    );
+    queue.submit(std::iter::once(encoder.finish()));
+    readback
+        .slice(..)
+        .map_async(wgpu::MapMode::Read, |result| result.unwrap());
+    device
+        .poll(wgpu::PollType::wait_indefinitely())
+        .expect("GPU poll");
+    let bytes = readback
+        .slice(..)
+        .get_mapped_range()
+        .expect("mapped readback")
+        .to_vec();
+    bytes
+        .chunks(padded as usize)
+        .flat_map(|line| &line[..row as usize])
+        .copied()
+        .collect()
+}
+
+/// What the splat pass leaves in its colour and depth targets of `size`
+/// pixels when it draws `entities` (splats and world matrix each) in order
+/// the `raster` way, as `execute_splat_pass` does.
+fn render_pass(
+    device: &wgpu::Device,
+    queue: &wgpu::Queue,
+    entities: &[(Vec<SplatPoint>, Mat4)],
+    camera: &Camera,
+    eye: &Transform,
+    size: [u32; 2],
+    raster: Raster,
+) -> Drawn {
+    let [width, height] = size;
+    let mut camera_state = CameraState::new(device);
+    camera_state.update(queue, camera, eye, width, height);
+    let texture = |format| {
+        device.create_texture(&wgpu::TextureDescriptor {
+            label: None,
+            size: wgpu::Extent3d {
+                width,
+                height,
+                depth_or_array_layers: 1,
+            },
+            mip_level_count: 1,
+            sample_count: 1,
+            dimension: wgpu::TextureDimension::D2,
+            format,
+            usage: wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::COPY_SRC,
+            view_formats: &[],
+        })
+    };
+    let color = texture(wgpu::TextureFormat::Rgba16Float);
+    let depth = texture(wgpu::TextureFormat::Depth32Float);
+    let resources: HashMap<_, _> = [("splat_color", &color), ("splat_depth", &depth)]
+        .map(|(name, texture)| {
+            let resource = crate::pipeline::resource::GpuResource {
+                texture: texture.clone(),
+                view: texture.create_view(&Default::default()),
+                format: texture.format(),
+                size: crate::pipeline::resource::ResourceSize::Viewport,
+                name: name.to_string(),
+            };
+            (name.to_string(), resource)
+        })
+        .into();
+    let (layout, pipeline) = crate::pipeline::compiler::create_splat_pipeline(
+        device,
+        &crate::shader::get_splat_render_wgsl(),
+        &["splat_color".to_string()],
+        Some("splat_depth"),
+        &resources,
+        &camera_state.bind_group_layout,
+    );
+    let resolve_layout = super::raster::resolve_layout(device);
+    let resolve = super::raster::create_resolve_pipeline(
+        device,
+        &resolve_layout,
+        &[color.format()],
+        Some(depth.format()),
+    );
+    let target = super::raster::TileTarget::new(device, size);
+
+    let splat_camera = SplatCamera::from(&camera_state.uniform);
+    let mut sorter = SplatSorter::new(device);
+    let drawn: Vec<_> = entities
+        .iter()
+        .map(|(splats, model)| {
+            let splat = super::upload_splat(
+                device,
+                "test",
+                SplatData {
+                    splats: splats.clone(),
+                    sh_degree: 0,
+                    sh_rest: Vec::new(),
+                },
+            )
+            .unwrap();
+            let mut instance = sorter.instance(device, &splat, SplatHandle(0));
+            if let Raster::Tiles(capacity) = raster {
+                let tiles = super::raster::screen_tiles(splat_camera.viewport);
+                sorter.bin_tiles_with(device, &mut instance, &splat, tiles, capacity);
+            }
+            instance.update(queue, *model, splat_camera);
+            (splat, instance)
+        })
+        .collect();
+
+    let mut encoder = device.create_command_encoder(&Default::default());
+    {
+        let mut pass = encoder.begin_compute_pass(&Default::default());
+        for (_, instance) in &drawn {
+            sorter.encode(&mut pass, instance);
+        }
+    }
+    {
+        let mut pass = encoder.begin_compute_pass(&Default::default());
+        for (_, instance) in &drawn {
+            sorter.encode_tiles(&mut pass, instance);
+        }
+    }
+    let color_view = color.create_view(&Default::default());
+    let depth_view = depth.create_view(&Default::default());
+    for (n, (splat, instance)) in drawn.iter().enumerate() {
+        let raster_bind_group = sorter
+            .rasterizer()
+            .and_then(|rasterizer| instance.raster_bind_group(device, rasterizer, splat, &target));
+        if let Some(bind_group) = &raster_bind_group {
+            let mut pass = encoder.begin_compute_pass(&Default::default());
+            instance.rasterize(&mut pass, sorter.rasterizer().unwrap(), bind_group);
+        }
+        let load = |clear| {
+            if n == 0 {
+                wgpu::LoadOp::Clear(clear)
+            } else {
+                wgpu::LoadOp::Load
+            }
+        };
+        let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
+            label: None,
+            color_attachments: &[Some(wgpu::RenderPassColorAttachment {
+                view: &color_view,
+                depth_slice: None,
+                resolve_target: None,
+                ops: wgpu::Operations {
+                    load: load(wgpu::Color::TRANSPARENT),
+                    store: wgpu::StoreOp::Store,
+                },
+            })],
+            depth_stencil_attachment: Some(wgpu::RenderPassDepthStencilAttachment {
+                view: &depth_view,
+                depth_ops: Some(wgpu::Operations {
+                    load: if n == 0 {
+                        wgpu::LoadOp::Clear(1.0)
+                    } else {
+                        wgpu::LoadOp::Load
+                    },
+                    store: wgpu::StoreOp::Store,
+                }),
+                stencil_ops: None,
+            }),
+            timestamp_writes: None,
+            occlusion_query_set: None,
+            multiview_mask: None,
+        });
+        if raster_bind_group.is_some() {
+            pass.set_pipeline(&resolve);
+            pass.set_bind_group(
+                0,
+                &instance.resolve_bind_group(device, &resolve_layout, &target),
+                &[],
+            );
+            instance.resolve(&mut pass);
+        }
+        pass.set_pipeline(&pipeline);
+        pass.set_bind_group(0, &camera_state.bind_group, &[]);
+        pass.set_bind_group(1, &instance.draw_bind_group(device, &layout, splat), &[]);
+        if raster_bind_group.is_some() {
+            instance.draw_fallback(&mut pass);
+        } else {
+            instance.draw(&mut pass);
+        }
+    }
+    queue.submit(std::iter::once(encoder.finish()));
+
+    let colors = read_texture(device, queue, &color, 8);
+    let image = bytemuck::cast_slice::<u8, u16>(&colors)
+        .as_chunks::<4>()
+        .0
+        .iter()
+        .map(|texel| texel.map(|bits| f64::from(half::f16::from_bits(bits).to_f32())))
+        .collect();
+    let depths = bytemuck::cast_slice(&read_texture(device, queue, &depth, 4)).to_vec();
+    // The cull state's raster dispatch (`sort::RASTER_ARGS_OFFSET`): no
+    // workgroups when the quads draw instead.
+    let rasterized = drawn
+        .iter()
+        .map(|(_, instance)| {
+            instance.is_binned() && read_words(device, queue, instance.state_buffer())[16] > 0
+        })
+        .collect();
+    Drawn {
+        image,
+        depths,
+        camera: camera_state.uniform,
+        rasterized,
+    }
+}
+
+/// The tile raster matches the reference as closely as the quads do, for
+/// every case: it blends each pixel in f32 and rounds it to the target once.
+#[test]
+#[ignore = "needs a GPU"]
+fn gpu_splat_tiles_match_the_3dgs_reference() {
+    let (device, queue) = gpu();
+    let camera = Camera {
+        fov_degrees: 60.0,
+        ..Default::default()
+    };
+    for case in cases() {
+        let entities = [(case.splats.clone(), case.model)];
+        let size = [WIDTH, HEIGHT];
+        let drawn = render_pass(
+            &device,
+            &queue,
+            &entities,
+            &camera,
+            &case.eye,
+            size,
+            Raster::Tiles(ROOM),
+        );
+        let expected = reference(&case.splats, case.model, &drawn.camera);
+        let covered = expected.iter().filter(|p| p[3] > 0.01).count();
+        assert_eq!(drawn.rasterized, [covered > 0], "{}", case.name);
+        let drawn = drawn.image;
+        let mut worst = (0.0, 0, 0);
+        for (i, (got, want)) in drawn.iter().zip(&expected).enumerate() {
+            if got[3] < 2.0 * MIN_ALPHA && want[3] < 2.0 * MIN_ALPHA {
+                continue;
+            }
+            for c in 0..4 {
+                let difference = (got[c] - want[c]).abs();
+                if difference > worst.0 {
+                    worst = (difference, i, c);
+                }
+            }
+        }
+        let (difference, i, c) = worst;
+        assert!(
+            difference < 3e-3,
+            "{}: pixel ({}, {}) channel {c} drawn {:.4}, expected {:.4}",
+            case.name,
+            i as u32 % WIDTH,
+            i as u32 / WIDTH,
+            drawn[i][c],
+            expected[i][c]
+        );
+    }
+}
+
+/// Two overlapping clouds of splats up to `size` across, some off screen,
+/// behind the camera or too faint, the second entity drawn over the first.
+fn two_clouds(size: f32) -> Vec<(Vec<SplatPoint>, Mat4)> {
+    let mut state = 11u64;
+    let mut next = move || {
+        state = state
+            .wrapping_mul(6364136223846793005)
+            .wrapping_add(1442695040888963407);
+        (state >> 40) as f32 / (1u64 << 24) as f32
+    };
+    let mut cloud = |count: usize| -> Vec<SplatPoint> {
+        (0..count)
+            .map(|n| {
+                let turn =
+                    Quat::from_xyzw(next() - 0.5, next() - 0.5, next() - 0.5, next()).normalize();
+                // Every 17th behind the camera.
+                let z = if n % 17 == 0 { 7.0 } else { next() * 9.0 - 6.0 };
+                SplatPoint {
+                    position: [next() * 8.0 - 4.0, next() * 6.0 - 3.0, z],
+                    opacity: if n % 13 == 0 { 0.002 } else { next() },
+                    scale: [next() * size, next() * size, next() * size],
+                    rotation: [turn.w, turn.x, turn.y, turn.z],
+                    sh_dc: [next(), next(), next()],
+                }
+            })
+            .collect()
+    };
+    vec![
+        (cloud(2500), Mat4::IDENTITY),
+        (
+            cloud(1200),
+            Mat4::from_rotation_translation(Quat::from_rotation_y(0.7), Vec3::new(0.5, 0.2, 1.0)),
+        ),
+    ]
+}
+
+/// `front` composited over `back`, both premultiplied.
+fn over(front: &Image, back: &Image) -> Image {
+    front
+        .iter()
+        .zip(back)
+        .map(|(f, b)| std::array::from_fn(|c| f[c] + b[c] * (1.0 - f[3])))
+        .collect()
+}
+
+/// The tile raster draws two overlapping entities, the second over the
+/// first, over a viewport that is not a whole number of tiles, at least as
+/// close to the reference as the quads (it rounds to half floats once, the
+/// quads at every blend); and each pixel gets the depth of the nearest
+/// splat that reaches it.
+#[test]
+#[ignore = "needs a GPU"]
+fn gpu_splat_tiles_draw_like_the_quads() {
+    let (device, queue) = gpu();
+    let camera = Camera {
+        fov_degrees: 60.0,
+        ..Default::default()
+    };
+    let entities = two_clouds(0.3);
+    let front = eye(Vec3::new(0.0, 0.0, 5.0), Vec3::ZERO);
+    let size = [250, 141];
+    let draw = |raster| render_pass(&device, &queue, &entities, &camera, &front, size, raster);
+    let quads = draw(Raster::Quads);
+    let tiles = draw(Raster::Tiles(ROOM));
+    assert_eq!(tiles.rasterized, [true, true]);
+    let expected = entities
+        .iter()
+        .map(|(splats, model)| reference_sized(splats, *model, &quads.camera, size))
+        .reduce(|back, front| over(&front, &back))
+        .unwrap();
+    let covered = expected.iter().filter(|p| p[3] > 0.01).count();
+    assert!(
+        covered > (size[0] * size[1]) as usize / 2,
+        "the clouds cover {covered} pixels"
+    );
+    // The largest and the mean difference from the reference.
+    let error = |image: &Image| {
+        let (mut largest, mut sum) = (0.0f64, 0.0);
+        for (got, want) in image.iter().zip(&expected) {
+            for c in 0..4 {
+                let difference = (got[c] - want[c]).abs();
+                largest = largest.max(difference);
+                sum += difference;
+            }
+        }
+        (largest, sum / (4 * image.len()) as f64)
+    };
+    let (quad_largest, quad_mean) = error(&quads.image);
+    let (tile_largest, tile_mean) = error(&tiles.image);
+    // A splat whose alpha lands either side of 1/255 at a pixel is left out
+    // or not, so a pixel may be off by about that much.
+    assert!(tile_largest < 3e-3, "tiles off by {tile_largest}");
+    assert!(
+        tile_largest <= quad_largest && tile_mean <= quad_mean,
+        "tiles off by {tile_largest} ({tile_mean:e} on average), quads by {quad_largest} \
+         ({quad_mean:e})"
+    );
+    // The same splat's depth may round differently: the quads' is
+    // interpolated, the raster's divided once.
+    let depth_differs = quads
+        .depths
+        .iter()
+        .zip(&tiles.depths)
+        .filter(|(a, b)| (*a - *b).abs() > 1e-6)
+        .count();
+    assert!(
+        depth_differs * 200 < covered,
+        "depth differs at {depth_differs} of {covered} pixels"
+    );
+}
+
+/// With room for too few pairs, the binning draws the quads instead: the
+/// image and depth are the quads', bit for bit.
+#[test]
+#[ignore = "needs a GPU"]
+fn gpu_splat_tiles_fall_back_to_quads_when_pairs_overflow() {
+    let (device, queue) = gpu();
+    let camera = Camera {
+        fov_degrees: 60.0,
+        ..Default::default()
+    };
+    // Dense enough that blending in half floats rounds differently.
+    let entities = two_clouds(1.5);
+    let front = eye(Vec3::new(0.0, 0.0, 5.0), Vec3::ZERO);
+    let size = [WIDTH, HEIGHT];
+    let draw = |raster| render_pass(&device, &queue, &entities, &camera, &front, size, raster);
+    let quads = draw(Raster::Quads);
+    let tiles = draw(Raster::Tiles(ROOM));
+    let overflowing = draw(Raster::Tiles(100));
+    assert_eq!(tiles.rasterized, [true, true]);
+    assert_eq!(overflowing.rasterized, [false, false]);
+    assert!(
+        tiles.image != quads.image,
+        "the tile raster rounds differently"
+    );
+    assert!(
+        overflowing.image == quads.image,
+        "the fallback draws the quads' image"
+    );
+    assert!(overflowing.depths == quads.depths, "and their depth");
+}
+
+/// A view that wants more pairs than the binning has room for draws the
+/// quads; once the pairs it wanted come back, the next binning makes room,
+/// and the raster draws it from then on.
+#[test]
+#[ignore = "needs a GPU"]
+fn gpu_splat_tile_room_grows_to_fit_the_view() {
+    let (device, queue) = gpu();
+    let camera = Camera {
+        fov_degrees: 60.0,
+        ..Default::default()
+    };
+    let mut camera_state = CameraState::new(&device);
+    let front = eye(Vec3::new(0.0, 0.0, 5.0), Vec3::ZERO);
+    camera_state.update(&queue, &camera, &front, WIDTH, HEIGHT);
+    let splat_camera = SplatCamera::from(&camera_state.uniform);
+    let (splats, model) = two_clouds(1.5).swap_remove(0);
+    let count = splats.len() as u32;
+    let splat = super::upload_splat(
+        &device,
+        "test",
+        SplatData {
+            splats,
+            sh_degree: 0,
+            sh_rest: Vec::new(),
+        },
+    )
+    .unwrap();
+    let mut sorter = SplatSorter::new(&device);
+    let mut instance = sorter.instance(&device, &splat, SplatHandle(0));
+    // Bin as `SplatCache::sort_splats` does: whether it sorted, whether the
+    // raster runs, and the pairs wanted.
+    let mut frame = || {
+        sorter.bin_tiles(&device, &mut instance, &splat, splat_camera.viewport);
+        let sorted = instance.update(&queue, model, splat_camera);
+        let mut encoder = device.create_command_encoder(&Default::default());
+        if sorted {
+            {
+                let mut pass = encoder.begin_compute_pass(&Default::default());
+                sorter.encode(&mut pass, &instance);
+            }
+            {
+                let mut pass = encoder.begin_compute_pass(&Default::default());
+                sorter.encode_tiles(&mut pass, &instance);
+            }
+            instance.copy_pairs_wanted(&mut encoder);
+        }
+        queue.submit(std::iter::once(encoder.finish()));
+        instance.map_pairs_wanted();
+        device
+            .poll(wgpu::PollType::wait_indefinitely())
+            .expect("GPU poll");
+        // The raster dispatch and pairs_wanted (`sort::RASTER_ARGS_OFFSET`,
+        // `sort::PAIRS_WANTED_OFFSET`).
+        let state = read_words(&device, &queue, instance.state_buffer());
+        (sorted, state[16] > 0, state[15])
+    };
+    let (sorted, rasterized, wanted) = frame();
+    assert!(sorted && !rasterized, "the first view overflows");
+    assert!(wanted > count * super::raster::PAIRS_PER_SPLAT);
+    assert_eq!(frame(), (true, true, wanted), "room made, sorted again");
+    assert_eq!(frame(), (false, true, wanted), "nothing changed");
 }

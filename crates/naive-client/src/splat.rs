@@ -7,11 +7,13 @@
 //! frame each splat entity's splats in view are found, culling whole clusters
 //! where it can, and sorted back to front on the GPU (`sort`) for correct
 //! alpha blending; the same pass works out each splat's view-dependent colour
-//! from its spherical harmonics.
+//! from its spherical harmonics. The engine's splat pass then draws them a
+//! screen tile at a time in compute (`raster`), or a quad per splat.
 
 pub mod cluster;
 #[cfg(test)]
 mod projection_tests;
+pub mod raster;
 pub mod sort;
 
 use std::collections::{HashMap, HashSet};
@@ -98,6 +100,9 @@ pub struct SplatCache {
     /// Sort state per entity: entities sharing a splat asset can stand in
     /// different places, so each draws in its own order.
     instances: HashMap<hecs::Entity, SplatInstance>,
+    /// The tile raster's pixels, made for the viewport of the last sort
+    /// that binned.
+    target: Option<raster::TileTarget>,
 }
 
 impl SplatCache {
@@ -107,6 +112,7 @@ impl SplatCache {
             path_to_handle: HashMap::new(),
             sorter: None,
             instances: HashMap::new(),
+            target: None,
         }
     }
 
@@ -144,25 +150,35 @@ impl SplatCache {
         self.instances.get(&entity)
     }
 
+    /// The tile raster's pipelines and pixels, once a sort has binned.
+    pub fn tile_raster(&self) -> Option<(&raster::TileRasterizer, &raster::TileTarget)> {
+        Some((self.sorter.as_ref()?.rasterizer()?, self.target.as_ref()?))
+    }
+
     /// Find each splat entity's splats in view of `camera` and sort them
     /// back to front, on the GPU. `entities` are this frame's splat entities
     /// with their splat and world matrix; sort state for any other entity is
     /// dropped. An entity whose matrix and camera have not changed keeps its
-    /// order.
+    /// order. With `bin_tiles`, the sort also bins the splats into screen
+    /// tiles for the tile raster (`raster`).
     pub fn sort_splats(
         &mut self,
         device: &wgpu::Device,
         queue: &wgpu::Queue,
         camera: SplatCamera,
         entities: &[(hecs::Entity, SplatHandle, Mat4)],
+        bin_tiles: bool,
         timer: Option<&GpuTimer>,
     ) {
         let Self {
             splats,
             sorter,
             instances,
+            target,
             ..
         } = self;
+        // Let finished readbacks (the pairs a binning wanted) come in.
+        let _ = device.poll(wgpu::PollType::Poll);
         let live: HashSet<hecs::Entity> = entities.iter().map(|(entity, ..)| *entity).collect();
         instances.retain(|entity, _| live.contains(entity));
         if entities.is_empty() {
@@ -185,9 +201,23 @@ impl SplatCache {
                     instances.get_mut(&entity).expect("just inserted")
                 }
             };
+            if bin_tiles {
+                sorter.bin_tiles(device, instance, splat, camera.viewport);
+            } else {
+                instance.stop_binning();
+            }
             if instance.update(queue, model, camera) {
                 stale.push(entity);
             }
+        }
+        let viewport = camera.viewport.map(|size| size.max(1.0) as u32);
+        if !bin_tiles {
+            *target = None;
+        } else if target
+            .as_ref()
+            .is_none_or(|target| target.viewport != viewport)
+        {
+            *target = Some(raster::TileTarget::new(device, viewport));
         }
         if stale.is_empty() {
             return;
@@ -205,7 +235,22 @@ impl SplatCache {
                 sorter.encode(&mut pass, &instances[entity]);
             }
         }
+        if bin_tiles {
+            let mut pass = encoder.begin_compute_pass(&wgpu::ComputePassDescriptor {
+                label: Some("Splat tiles"),
+                timestamp_writes: timer.and_then(|t| t.compute_pass(crate::gpu_timer::SPLAT_TILES)),
+            });
+            for entity in &stale {
+                sorter.encode_tiles(&mut pass, &instances[entity]);
+            }
+        }
+        for entity in &stale {
+            instances[entity].copy_pairs_wanted(&mut encoder);
+        }
         queue.submit(std::iter::once(encoder.finish()));
+        for entity in &stale {
+            instances[entity].map_pairs_wanted();
+        }
     }
 
     /// Invalidate a cached splat (for hot-reload).

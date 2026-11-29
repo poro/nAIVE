@@ -41,14 +41,26 @@
 //! splat asset's own space, then clamped to [0, 1]. The colour only changes
 //! when the camera or entity moves, which is when the sort runs.
 
+use std::sync::atomic::{AtomicU8, Ordering};
+use std::sync::Arc;
+
 use glam::Mat4;
 use wgpu::util::DeviceExt;
 
 use super::cluster::{self, CLUSTER};
+use super::raster::{self, TileRasterizer, TileTarget};
 use super::GpuSplat;
 
 /// Bits of the key each radix pass sorts by.
 pub const DIGIT_BITS: u32 = 8;
+/// Where a radix pass reads its pairs (the shader's `SortStep::source`):
+/// the depth sort's first digit reads each cluster's where the keys pass
+/// packed them; its later digits, and the tile sort's, read them in order.
+const SOURCE_CLUSTERS: u32 = 0;
+const SOURCE_DEPTH: u32 = 1;
+const SOURCE_TILES: u32 = 2;
+/// The tile sort's most digits ([`raster::tile_digits`]).
+const MAX_TILE_DIGITS: u32 = 4;
 const RADIX: u32 = 1 << DIGIT_BITS;
 /// Radix passes: the whole 32-bit key.
 const DIGITS: u32 = 32 / DIGIT_BITS;
@@ -75,6 +87,8 @@ pub struct SplatCamera {
     pub projection: Mat4,
     /// The draw drops splats whose depth is not beyond this.
     pub near: f32,
+    /// The splat pass's size in pixels.
+    pub viewport: [f32; 2],
 }
 
 impl From<&crate::camera::CameraUniform> for SplatCamera {
@@ -83,6 +97,7 @@ impl From<&crate::camera::CameraUniform> for SplatCamera {
             view: Mat4::from_cols_array_2d(&camera.view),
             projection: Mat4::from_cols_array_2d(&camera.projection),
             near: camera.near_plane,
+            viewport: camera.viewport_size,
         }
     }
 }
@@ -102,7 +117,19 @@ pub struct InstanceUniforms {
     pub count: u32,
     /// Tiles the whole cloud makes: the radix passes' dispatch size.
     pub tiles: u32,
-    pub _pad: [u32; 2],
+    /// Tiles of (screen tile, splat) pairs the binning has room for: the
+    /// tile sort's dispatch size ([`raster`]).
+    pub pair_tiles: u32,
+    /// The pairs the binning has room for.
+    pub pair_capacity: u32,
+    // The rest is the tile raster's: the camera, as the draw has it.
+    pub view: [[f32; 4]; 4],
+    pub projection: [[f32; 4]; 4],
+    pub viewport: [f32; 2],
+    /// Screen tiles across and down; none when the instance is not binned.
+    pub screen_tiles: [u32; 2],
+    pub near: f32,
+    pub _pad: [u32; 3],
 }
 
 /// One dispatch of the sort.
@@ -203,6 +230,8 @@ pub struct SplatSorter {
     step_stride: u32,
     /// The engine's splat draw's index buffer (`quad_indices`).
     quad_indices: wgpu::Buffer,
+    /// The binning and raster pipelines, once a sort bins ([`Self::bin_tiles`]).
+    rasterizer: Option<TileRasterizer>,
 }
 
 impl SplatSorter {
@@ -258,15 +287,24 @@ impl SplatSorter {
         let passes = sort_passes();
         let step_stride = device.limits().min_uniform_buffer_offset_alignment.max(16);
         let stride = step_stride as usize;
-        let mut steps = vec![0u8; passes.len() * stride];
-        for (n, pass) in passes.iter().enumerate() {
-            let shift = match *pass {
-                SortPass::Count { shift }
-                | SortPass::Scan { shift }
-                | SortPass::Scatter { shift } => shift,
-                SortPass::Keys | SortPass::Size => 0,
-            };
+        // Each pass's digit shift and where it reads its pairs: the depth
+        // sort's passes, then up to four digits of the tile sort's.
+        let mut steps = vec![0u8; (passes.len() + 3 * MAX_TILE_DIGITS as usize) * stride];
+        let tile_steps = (0..3 * MAX_TILE_DIGITS).map(|n| (n / 3 * DIGIT_BITS, SOURCE_TILES));
+        let depth_steps = passes.iter().map(|pass| match *pass {
+            SortPass::Count { shift } | SortPass::Scan { shift } | SortPass::Scatter { shift } => (
+                shift,
+                if shift == 0 {
+                    SOURCE_CLUSTERS
+                } else {
+                    SOURCE_DEPTH
+                },
+            ),
+            SortPass::Keys | SortPass::Size => (0, SOURCE_CLUSTERS),
+        });
+        for (n, (shift, source)) in depth_steps.chain(tile_steps).enumerate() {
             steps[n * stride..n * stride + 4].copy_from_slice(&shift.to_le_bytes());
+            steps[n * stride + 4..n * stride + 8].copy_from_slice(&source.to_le_bytes());
         }
         let steps = device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
             label: Some("Splat sort steps"),
@@ -290,6 +328,188 @@ impl SplatSorter {
             steps,
             step_stride,
             quad_indices,
+            rasterizer: None,
+        }
+    }
+
+    /// The binning and raster pipelines, once a sort has binned.
+    pub fn rasterizer(&self) -> Option<&TileRasterizer> {
+        self.rasterizer.as_ref()
+    }
+
+    /// A radix pass's bind group: it reads the pairs `from` and writes them
+    /// `to`, counting digits in `counts`.
+    #[allow(clippy::too_many_arguments)]
+    fn radix_group(
+        &self,
+        device: &wgpu::Device,
+        uniforms: &wgpu::Buffer,
+        state: &wgpu::Buffer,
+        counts: &wgpu::Buffer,
+        runs: &wgpu::Buffer,
+        from: (&wgpu::Buffer, &wgpu::Buffer),
+        to: (&wgpu::Buffer, &wgpu::Buffer),
+    ) -> wgpu::BindGroup {
+        device.create_bind_group(&wgpu::BindGroupDescriptor {
+            label: Some("Splat radix sort"),
+            layout: &self.radix_layout,
+            entries: &[
+                entry(1, from.0),
+                entry(2, from.1),
+                entry(3, uniforms),
+                wgpu::BindGroupEntry {
+                    binding: 4,
+                    resource: wgpu::BindingResource::Buffer(wgpu::BufferBinding {
+                        buffer: &self.steps,
+                        offset: 0,
+                        size: wgpu::BufferSize::new(16),
+                    }),
+                },
+                entry(7, state),
+                entry(9, to.0),
+                entry(10, to.1),
+                entry(11, counts),
+                entry(13, runs),
+            ],
+        })
+    }
+
+    /// Make `instance` bin its splats into the screen tiles of a
+    /// `viewport` as it sorts them, for the tile raster, with room for the
+    /// pairs its views have wanted so far. A change of tiles or of room
+    /// makes the next update sort it again.
+    pub fn bin_tiles(
+        &mut self,
+        device: &wgpu::Device,
+        instance: &mut SplatInstance,
+        splat: &GpuSplat,
+        viewport: [f32; 2],
+    ) {
+        let limits = device.limits();
+        let largest = limits
+            .max_storage_buffer_binding_size
+            .min(limits.max_buffer_size);
+        let (room, wanted) = instance.binning.as_mut().map_or((0, 0), |tiles| {
+            let wanted = tiles.pairs.wanted.take().unwrap_or(0);
+            (tiles.pairs.capacity, wanted)
+        });
+        let capacity = if wanted > room {
+            raster::pair_capacity(instance.count, wanted, largest)
+        } else {
+            raster::pair_capacity(instance.count, 0, largest).max(room)
+        };
+        let screen_tiles = raster::screen_tiles(viewport);
+        self.bin_tiles_with(device, instance, splat, screen_tiles, capacity);
+    }
+
+    /// [`Self::bin_tiles`] into `screen_tiles`, with room for `capacity`
+    /// pairs.
+    pub(crate) fn bin_tiles_with(
+        &mut self,
+        device: &wgpu::Device,
+        instance: &mut SplatInstance,
+        splat: &GpuSplat,
+        screen_tiles: [u32; 2],
+        capacity: u32,
+    ) {
+        let capacity = capacity.max(1);
+        if instance.binning.as_ref().is_some_and(|tiles| {
+            tiles.screen_tiles == screen_tiles && tiles.pairs.capacity == capacity
+        }) {
+            return;
+        }
+        self.rasterizer
+            .get_or_insert_with(|| TileRasterizer::new(device));
+        // The pairs' buffers depend on the cloud, the ranges on the screen:
+        // a resize keeps the pairs'.
+        let pairs = match instance.binning.take() {
+            Some(tiles) if tiles.pairs.capacity == capacity => tiles.pairs,
+            _ => self.tile_pairs(device, instance, capacity),
+        };
+        let rasterizer = self.rasterizer.as_ref().expect("made above");
+        let ranges = device.create_buffer(&wgpu::BufferDescriptor {
+            label: Some("Splat tile ranges"),
+            size: u64::from(screen_tiles[0]) * u64::from(screen_tiles[1]) * 8,
+            usage: wgpu::BufferUsages::STORAGE,
+            mapped_at_creation: false,
+        });
+        let bin = device.create_bind_group(&wgpu::BindGroupDescriptor {
+            label: Some("Splat tile binning"),
+            layout: &rasterizer.bin_layout,
+            entries: &[
+                entry(0, &splat.splat_buffer),
+                entry(1, &instance.sorted_indices),
+                entry(2, &instance.uniforms),
+                entry(3, &instance.state),
+                entry(4, &pairs.ellipses),
+                entry(5, &pairs.block_pairs),
+                entry(6, &pairs.tiles),
+                entry(7, &pairs.splats),
+                entry(8, &ranges),
+            ],
+        });
+        instance.binning = Some(TileState {
+            screen_tiles,
+            digits: raster::tile_digits(screen_tiles[0] * screen_tiles[1]),
+            ranges,
+            bin,
+            pairs,
+        });
+        // The uniforms must say so, and the splats be binned.
+        instance.written = None;
+    }
+
+    /// The buffers that hold `instance`'s (tile, splat) pairs, room for
+    /// `capacity`, and the tile sort's bind groups over them.
+    fn tile_pairs(
+        &self,
+        device: &wgpu::Device,
+        instance: &SplatInstance,
+        capacity: u32,
+    ) -> TilePairs {
+        let pair_tiles = tiles(capacity);
+        let storage = |label, size: u64| {
+            device.create_buffer(&wgpu::BufferDescriptor {
+                label: Some(label),
+                size: size.max(4),
+                usage: wgpu::BufferUsages::STORAGE | wgpu::BufferUsages::COPY_SRC,
+                mapped_at_creation: false,
+            })
+        };
+        let bytes = u64::from(capacity) * 4;
+        let pair_tiles_buffer = storage("Splat tile pairs (tiles)", bytes);
+        let splats = storage("Splat tile pairs (splats)", bytes);
+        let other_tiles = storage("Splat tile pairs (tiles, other)", bytes);
+        let other_splats = storage("Splat tile pairs (splats, other)", bytes);
+        let counts = storage(
+            "Splat tile sort digit counts",
+            u64::from(RADIX + RADIX * pair_tiles) * 4,
+        );
+        let radix = |from, to| {
+            self.radix_group(
+                device,
+                &instance.uniforms,
+                &instance.state,
+                &counts,
+                &instance.runs,
+                from,
+                to,
+            )
+        };
+        let radix = [
+            radix((&pair_tiles_buffer, &splats), (&other_tiles, &other_splats)),
+            radix((&other_tiles, &other_splats), (&pair_tiles_buffer, &splats)),
+        ];
+        TilePairs {
+            capacity,
+            pair_tiles,
+            wanted: WantedPairs::new(device),
+            ellipses: storage("Splat tile ellipses", u64::from(instance.count.max(1)) * 24),
+            block_pairs: storage("Splat tile block pairs", u64::from(instance.tiles) * 4),
+            tiles: pair_tiles_buffer,
+            splats,
+            _sort: [other_tiles, other_splats, counts],
+            radix,
         }
     }
 
@@ -336,7 +556,7 @@ impl SplatSorter {
         // Buffers start zeroed: no splats kept, nothing to draw.
         let state = device.create_buffer(&wgpu::BufferDescriptor {
             label: Some("Splat cull state"),
-            size: QUAD_ARGS_OFFSET + 20,
+            size: STATE_SIZE,
             usage: wgpu::BufferUsages::STORAGE
                 | wgpu::BufferUsages::INDIRECT
                 | wgpu::BufferUsages::COPY_SRC,
@@ -357,30 +577,8 @@ impl SplatSorter {
                 entry(13, &runs),
             ],
         });
-        let radix = |from: (&wgpu::Buffer, &wgpu::Buffer), to: (&wgpu::Buffer, &wgpu::Buffer)| {
-            device.create_bind_group(&wgpu::BindGroupDescriptor {
-                label: Some("Splat radix sort"),
-                layout: &self.radix_layout,
-                entries: &[
-                    entry(1, from.0),
-                    entry(2, from.1),
-                    entry(3, &uniforms),
-                    wgpu::BindGroupEntry {
-                        binding: 4,
-                        resource: wgpu::BindingResource::Buffer(wgpu::BufferBinding {
-                            buffer: &self.steps,
-                            offset: 0,
-                            size: wgpu::BufferSize::new(16),
-                        }),
-                    },
-                    entry(7, &state),
-                    entry(9, to.0),
-                    entry(10, to.1),
-                    entry(11, &counts),
-                    entry(13, &runs),
-                ],
-            })
-        };
+        let radix =
+            |from, to| self.radix_group(device, &uniforms, &state, &counts, &runs, from, to);
         // An even number of digits ends where the keys pass started: in the
         // buffers the draw reads.
         const _: () = assert!(DIGITS.is_multiple_of(2));
@@ -394,7 +592,8 @@ impl SplatSorter {
             sh_degree: splat.sh_degree,
             tiles,
             clusters: splat.cluster_count,
-            _buffers: [keys, other_keys, other_indices, counts, runs],
+            _buffers: [keys, other_keys, other_indices, counts],
+            runs,
             sorted_indices,
             colors,
             uniforms,
@@ -402,6 +601,7 @@ impl SplatSorter {
             quad_indices: self.quad_indices.clone(),
             cull,
             radix,
+            binning: None,
             written: None,
         }
     }
@@ -429,12 +629,60 @@ impl SplatSorter {
             pass.dispatch_workgroups(groups, 1, 1);
         }
     }
+
+    /// Record the dispatches that bin `instance`'s sorted splats into
+    /// screen tiles, if it bins ([`Self::bin_tiles`]); after [`Self::encode`].
+    pub fn encode_tiles(&self, pass: &mut wgpu::ComputePass<'_>, instance: &SplatInstance) {
+        let (Some(rasterizer), Some(tiles)) = (&self.rasterizer, &instance.binning) else {
+            return;
+        };
+        pass.set_bind_group(0, &tiles.bin, &[]);
+        pass.set_pipeline(&rasterizer.bin_count);
+        pass.dispatch_workgroups(instance.tiles, 1, 1);
+        pass.set_pipeline(&rasterizer.bin_scan);
+        pass.dispatch_workgroups(1, 1, 1);
+        pass.set_pipeline(&rasterizer.bin_write);
+        pass.dispatch_workgroups(instance.tiles, 1, 1);
+        // The tile sort's steps follow the depth sort's.
+        let first_step = self.passes.len() as u32;
+        for digit in 0..tiles.digits {
+            for (k, pipeline) in [&self.count, &self.scan, &self.scatter]
+                .into_iter()
+                .enumerate()
+            {
+                let step = first_step + 3 * digit + k as u32;
+                pass.set_pipeline(pipeline);
+                pass.set_bind_group(
+                    0,
+                    &tiles.pairs.radix[(digit % 2) as usize],
+                    &[step * self.step_stride],
+                );
+                let groups = if k == 1 {
+                    RADIX
+                } else {
+                    tiles.pairs.pair_tiles
+                };
+                pass.dispatch_workgroups(groups, 1, 1);
+            }
+        }
+        pass.set_bind_group(0, &tiles.bin, &[]);
+        pass.set_pipeline(&rasterizer.tile_ranges);
+        let screen_tiles = tiles.screen_tiles[0] * tiles.screen_tiles[1];
+        pass.dispatch_workgroups(screen_tiles.div_ceil(WORKGROUP), 1, 1);
+    }
 }
 
 /// Where the per-splat draw's indirect arguments start in an instance's
 /// cull state, and the engine's draw's indexed ones.
 const DRAW_ARGS_OFFSET: u64 = 16;
 const QUAD_ARGS_OFFSET: u64 = 32;
+/// The tile raster's: its dispatch, the resolve draw and the quads drawn
+/// instead when too many pairs ([`raster`]).
+const RASTER_ARGS_OFFSET: u64 = 64;
+const RESOLVE_ARGS_OFFSET: u64 = 76;
+const FALLBACK_ARGS_OFFSET: u64 = 92;
+/// The shader's `CullState`.
+const STATE_SIZE: u64 = FALLBACK_ARGS_OFFSET + 20;
 
 /// The engine's splat draw's indices: splat q of an instance is a quad of
 /// corners (vertex indices) 4q to 4q + 3, drawn as the triangles (0, 1, 2)
@@ -454,8 +702,10 @@ pub struct SplatInstance {
     tiles: u32,
     clusters: u32,
     /// The keys beside `sorted_indices`, the other pair of key and index
-    /// buffers, the digit counts and the cluster runs.
-    _buffers: [wgpu::Buffer; 5],
+    /// buffers and the digit counts.
+    _buffers: [wgpu::Buffer; 4],
+    /// Where each cluster's kept splats went.
+    runs: wgpu::Buffer,
     /// Indices of the splats in view, farthest first; the draw's arguments
     /// say how many.
     pub sorted_indices: wgpu::Buffer,
@@ -474,8 +724,113 @@ pub struct SplatInstance {
     /// The radix passes' bind groups: from the draw's buffers to the others,
     /// and back.
     radix: [wgpu::BindGroup; 2],
+    /// The screen-tile binning, for the tile raster.
+    binning: Option<TileState>,
     /// What the uniforms hold, and so what the indices are sorted for.
     written: Option<InstanceUniforms>,
+}
+
+/// One entity's screen-tile binning ([`raster`]), made for one viewport.
+struct TileState {
+    screen_tiles: [u32; 2],
+    /// Radix digits of a tile number.
+    digits: u32,
+    /// Each tile's run of sorted pairs.
+    ranges: wgpu::Buffer,
+    /// The binning passes' bind group.
+    bin: wgpu::BindGroup,
+    pairs: TilePairs,
+}
+
+/// The buffers of an entity's (tile, splat) pairs, whatever the viewport.
+struct TilePairs {
+    capacity: u32,
+    /// Tiles of pairs the capacity makes: the tile sort's dispatch size.
+    pair_tiles: u32,
+    /// The splats in view's ellipses on screen, nearest first.
+    ellipses: wgpu::Buffer,
+    /// Each block of splats' pairs, then where they start.
+    block_pairs: wgpu::Buffer,
+    /// The pairs' tiles and splats; sorted, each tile's run nearest first.
+    tiles: wgpu::Buffer,
+    splats: wgpu::Buffer,
+    /// The other pair of buffers and the digit counts.
+    _sort: [wgpu::Buffer; 3],
+    /// The tile sort's bind groups: from the pairs to the others, and back.
+    radix: [wgpu::BindGroup; 2],
+    /// The pairs the last binning wanted, on their way back.
+    wanted: WantedPairs,
+}
+
+/// The cull state's `pairs_wanted`, read back without waiting for the GPU.
+struct WantedPairs {
+    buffer: wgpu::Buffer,
+    state: Arc<AtomicU8>,
+}
+
+/// A [`WantedPairs`] read back: free, copied, mapping or mapped.
+const READBACK_FREE: u8 = 0;
+const READBACK_COPIED: u8 = 1;
+const READBACK_MAPPING: u8 = 2;
+const READBACK_READY: u8 = 3;
+/// Where `pairs_wanted` is in the cull state.
+const PAIRS_WANTED_OFFSET: u64 = 60;
+
+impl WantedPairs {
+    fn new(device: &wgpu::Device) -> Self {
+        Self {
+            buffer: device.create_buffer(&wgpu::BufferDescriptor {
+                label: Some("Splat tile pairs wanted"),
+                size: 4,
+                usage: wgpu::BufferUsages::COPY_DST | wgpu::BufferUsages::MAP_READ,
+                mapped_at_creation: false,
+            }),
+            state: Arc::new(AtomicU8::new(READBACK_FREE)),
+        }
+    }
+
+    /// Copy the count out of `state`, unless one is on its way already.
+    fn copy(&self, encoder: &mut wgpu::CommandEncoder, state: &wgpu::Buffer) {
+        if self.state.load(Ordering::Acquire) == READBACK_FREE {
+            encoder.copy_buffer_to_buffer(state, PAIRS_WANTED_OFFSET, &self.buffer, 0, 4);
+            self.state.store(READBACK_COPIED, Ordering::Release);
+        }
+    }
+
+    /// Once the copy is submitted: map it, to be read when the GPU is done.
+    fn map(&self) {
+        if self.state.load(Ordering::Acquire) != READBACK_COPIED {
+            return;
+        }
+        self.state.store(READBACK_MAPPING, Ordering::Release);
+        let state = self.state.clone();
+        self.buffer
+            .slice(..)
+            .map_async(wgpu::MapMode::Read, move |result| {
+                let next = if result.is_ok() {
+                    READBACK_READY
+                } else {
+                    READBACK_FREE
+                };
+                state.store(next, Ordering::Release);
+            });
+    }
+
+    /// The count, if it has come back.
+    fn take(&self) -> Option<u32> {
+        if self.state.load(Ordering::Acquire) != READBACK_READY {
+            return None;
+        }
+        let wanted = self
+            .buffer
+            .slice(..)
+            .get_mapped_range()
+            .ok()
+            .map(|bytes| u32::from_le_bytes([bytes[0], bytes[1], bytes[2], bytes[3]]));
+        self.buffer.unmap();
+        self.state.store(READBACK_FREE, Ordering::Release);
+        wanted
+    }
 }
 
 impl SplatInstance {
@@ -534,6 +889,110 @@ impl SplatInstance {
         pass.draw_indirect(&self.state, DRAW_ARGS_OFFSET);
     }
 
+    /// Whether the sort bins the splats into screen tiles.
+    pub fn is_binned(&self) -> bool {
+        self.binning.is_some()
+    }
+
+    /// The cull state: counts and every draw's arguments.
+    #[cfg(test)]
+    pub(crate) fn state_buffer(&self) -> &wgpu::Buffer {
+        &self.state
+    }
+
+    /// After [`SplatSorter::encode_tiles`], in the same submission: copy out
+    /// the pairs the binning wanted, for [`SplatSorter::bin_tiles`] to make
+    /// room for. Call [`Self::map_pairs_wanted`] once it is submitted.
+    pub fn copy_pairs_wanted(&self, encoder: &mut wgpu::CommandEncoder) {
+        if let Some(tiles) = &self.binning {
+            tiles.pairs.wanted.copy(encoder, &self.state);
+        }
+    }
+
+    /// Start reading back what [`Self::copy_pairs_wanted`] copied.
+    pub fn map_pairs_wanted(&self) {
+        if let Some(tiles) = &self.binning {
+            tiles.pairs.wanted.map();
+        }
+    }
+
+    /// Sort without binning from now on.
+    pub fn stop_binning(&mut self) {
+        if self.binning.take().is_some() {
+            self.written = None;
+        }
+    }
+
+    /// The tile raster's bind group (the rasterizer's layout): the splats,
+    /// each tile's run of them, this view's colours and the pixels `target`
+    /// holds. `None` unless the instance bins.
+    pub fn raster_bind_group(
+        &self,
+        device: &wgpu::Device,
+        rasterizer: &TileRasterizer,
+        splat: &GpuSplat,
+        target: &TileTarget,
+    ) -> Option<wgpu::BindGroup> {
+        let tiles = self.binning.as_ref()?;
+        Some(device.create_bind_group(&wgpu::BindGroupDescriptor {
+            label: Some("Splat tile raster"),
+            layout: &rasterizer.raster_layout,
+            entries: &[
+                entry(0, &splat.splat_buffer),
+                entry(1, &tiles.pairs.splats),
+                entry(2, &self.uniforms),
+                entry(3, &tiles.ranges),
+                entry(4, &self.colors),
+                entry(5, &target.colors),
+                entry(6, &target.depths),
+            ],
+        }))
+    }
+
+    /// Run the tile raster: a workgroup per screen tile, unless the binning
+    /// found nothing to draw or too much (then [`Self::draw_fallback`]
+    /// draws).
+    pub fn rasterize(
+        &self,
+        pass: &mut wgpu::ComputePass<'_>,
+        rasterizer: &TileRasterizer,
+        bind_group: &wgpu::BindGroup,
+    ) {
+        pass.set_pipeline(&rasterizer.raster);
+        pass.set_bind_group(0, bind_group, &[]);
+        pass.dispatch_workgroups_indirect(&self.state, RASTER_ARGS_OFFSET);
+    }
+
+    /// The resolve draw's bind group (`layout` is [`raster::resolve_layout`]).
+    pub fn resolve_bind_group(
+        &self,
+        device: &wgpu::Device,
+        layout: &wgpu::BindGroupLayout,
+        target: &TileTarget,
+    ) -> wgpu::BindGroup {
+        device.create_bind_group(&wgpu::BindGroupDescriptor {
+            label: Some("Splat tile resolve"),
+            layout,
+            entries: &[
+                entry(0, &target.colors),
+                entry(1, &target.depths),
+                entry(2, &self.uniforms),
+            ],
+        })
+    }
+
+    /// Draw the raster's pixels into the pass's targets, when it ran.
+    pub fn resolve(&self, pass: &mut wgpu::RenderPass<'_>) {
+        pass.draw_indirect(&self.state, RESOLVE_ARGS_OFFSET);
+    }
+
+    /// Draw the quads instead, when the binning found too many pairs; with
+    /// the engine's splat pipeline and bind groups, as [`Self::draw`].
+    pub fn draw_fallback(&self, pass: &mut wgpu::RenderPass<'_>) {
+        pass.set_index_buffer(self.quad_indices.slice(..), wgpu::IndexFormat::Uint16);
+        pass.draw_indexed_indirect(&self.state, FALLBACK_ARGS_OFFSET);
+    }
+
     /// Point the instance at `model` seen by `camera`. Returns whether it
     /// must be culled and sorted again: not when neither has changed.
     pub fn update(&mut self, queue: &wgpu::Queue, model: Mat4, camera: SplatCamera) -> bool {
@@ -554,7 +1013,23 @@ impl SplatInstance {
             sh_degree: self.sh_degree,
             count: self.count,
             tiles: self.tiles,
-            _pad: [0; 2],
+            pair_tiles: self
+                .binning
+                .as_ref()
+                .map_or(0, |tiles| tiles.pairs.pair_tiles),
+            pair_capacity: self
+                .binning
+                .as_ref()
+                .map_or(0, |tiles| tiles.pairs.capacity),
+            view: camera.view.to_cols_array_2d(),
+            projection: camera.projection.to_cols_array_2d(),
+            viewport: camera.viewport,
+            screen_tiles: self
+                .binning
+                .as_ref()
+                .map_or([0; 2], |tiles| tiles.screen_tiles),
+            near: camera.near,
+            _pad: [0; 3],
         };
         if self.written == Some(uniforms) {
             return false;
@@ -576,13 +1051,26 @@ struct InstanceUniforms {
     sh_degree: u32,
     count: u32,
     tiles: u32,
-    _pad: vec2<u32>,
+    // Tiles of screen-tile pairs there is room for (splat::raster).
+    pair_tiles: u32,
+    pair_capacity: u32,
+    // The tile raster's.
+    view: mat4x4<f32>,
+    projection: mat4x4<f32>,
+    viewport: vec2<f32>,
+    screen_tiles: vec2<u32>,
+    near: f32,
+    _pad0: u32,
+    _pad1: u32,
+    _pad2: u32,
 };
 
 struct SortStep {
     shift: u32,
-    _pad0: u32,
-    _pad1: vec2<u32>,
+    // Where the pass reads its pairs: SOURCE_CLUSTERS, SOURCE_DEPTH or
+    // SOURCE_TILES.
+    source: u32,
+    _pad: vec2<u32>,
 };
 
 struct GaussianSplat {
@@ -608,6 +1096,10 @@ struct CullState {
     // The engine's draw's: index count, instance count, first index, base
     // vertex, first instance.
     quads: array<u32, 5>,
+    // The tile raster's binning (splat::raster): the (screen tile, splat)
+    // pairs to sort and the tiles they make. The rest is the binning's.
+    pairs: u32,
+    pair_tiles: u32,
 };
 
 @group(0) @binding(0) var<storage, read> splats: array<GaussianSplat>;
@@ -627,7 +1119,7 @@ struct CullState {
 @group(0) @binding(9) var<storage, read_write> keys_out: array<u32>;
 @group(0) @binding(10) var<storage, read_write> values_out: array<u32>;
 // Each digit's total (RADIX words), then its count in each tile (a row of
-// instance.tiles words per digit), which the scan turns into where each
+// count_rows() words per digit), which the scan turns into where each
 // tile's pairs with that digit start among them.
 @group(0) @binding(11) var<storage, read_write> counts: array<u32>;
 // Each cluster's kept splats: where the keys pass packed them, and how many.
@@ -635,6 +1127,12 @@ struct CullState {
 
 const HALF: u32 = 256u;
 const DIGIT_BITS: u32 = 8u;
+// SortStep::source: the depth sort's first digit reads each cluster's kept
+// splats where the keys pass packed them; its later digits read the depth
+// pairs in order, and the tile sort the screen-tile pairs.
+const SOURCE_CLUSTERS: u32 = 0u;
+const SOURCE_DEPTH: u32 = 1u;
+const SOURCE_TILES: u32 = 2u;
 const RADIX: u32 = 256u;
 const TILE: u32 = 2048u;
 const TILE_CLUSTERS: u32 = 8u;
@@ -850,11 +1348,18 @@ fn size_sort() {
     atomicStore(&state.kept, 0u);
 }
 
+// The words in a row of each digit's counts: a count per tile the pass
+// can have.
+fn count_rows() -> u32 {
+    return select(instance.tiles, instance.pair_tiles, sort_step.source == SOURCE_TILES);
+}
+
 // The number of pairs in tile g, the same for the whole workgroup. The
-// first pass's tile g is the kept splats of clusters TILE_CLUSTERS * g on,
-// in splat order; a later pass's is the pairs TILE * g on.
+// depth sort's first pass's tile g is the kept splats of clusters
+// TILE_CLUSTERS * g on, in splat order; any other pass's is the pairs
+// TILE * g on.
 fn load_tile(g: u32, t: u32) -> u32 {
-    if sort_step.shift == 0u {
+    if sort_step.source == SOURCE_CLUSTERS {
         if t == 0u {
             var start = 0u;
             for (var k = 0u; k < TILE_CLUSTERS; k++) {
@@ -869,7 +1374,7 @@ fn load_tile(g: u32, t: u32) -> u32 {
             tile_size = start;
         }
     } else if t == 0u {
-        let count = state.sorted_count;
+        let count = select(state.sorted_count, state.pairs, sort_step.source == SOURCE_TILES);
         let start = g * TILE;
         tile_size = select(0u, min(TILE, count - start), start < count);
     }
@@ -878,7 +1383,7 @@ fn load_tile(g: u32, t: u32) -> u32 {
 
 // Where pair n of tile g (n < its size) is in the pairs a pass reads.
 fn tile_position(g: u32, n: u32) -> u32 {
-    if sort_step.shift == 0u {
+    if sort_step.source == SOURCE_CLUSTERS {
         // The last cluster starting at or before n: the one holding it, as
         // a cluster with no kept splats starts where the next one does.
         var k = 0u;
@@ -904,9 +1409,9 @@ fn count_digits(
 ) {
     atomicStore(&digit_counts[t], 0u);
     let size = load_tile(group.x, t);
-    // The first pass's scan reads every tile's counts; a later pass's only
-    // the tiles of kept splats.
-    if size == 0u && sort_step.shift != 0u {
+    // The depth sort's first scan reads every tile's counts; any other only
+    // the tiles of pairs.
+    if size == 0u && sort_step.source != SOURCE_CLUSTERS {
         return;
     }
     for (var m = 0u; m < TILE / HALF; m++) {
@@ -916,7 +1421,7 @@ fn count_digits(
         }
     }
     workgroupBarrier();
-    counts[RADIX + t * instance.tiles + group.x] = atomicLoad(&digit_counts[t]);
+    counts[RADIX + t * count_rows() + group.x] = atomicLoad(&digit_counts[t]);
 }
 
 // An inclusive scan of each invocation's value over the workgroup; the last
@@ -945,10 +1450,14 @@ fn scan_counts(
     @builtin(local_invocation_index) t: u32,
 ) {
     if t == 0u {
-        scan_rows = select(state.sorted_tiles, instance.tiles, sort_step.shift == 0u);
+        switch sort_step.source {
+            case SOURCE_CLUSTERS: { scan_rows = instance.tiles; }
+            case SOURCE_DEPTH: { scan_rows = state.sorted_tiles; }
+            default: { scan_rows = state.pair_tiles; }
+        }
     }
     let rows = workgroupUniformLoad(&scan_rows);
-    let row = RADIX + group.x * instance.tiles;
+    let row = RADIX + group.x * count_rows();
     var carry = 0u;
     for (var base = 0u; base < rows; base += 4u * HALF) {
         var tile_counts = array<u32, 4>(0u, 0u, 0u, 0u);
@@ -1066,7 +1575,7 @@ fn scatter(
     // from earlier tiles.
     let total = counts[t];
     let below = workgroup_scan(t, total) - total;
-    digit_place[t] = below + counts[RADIX + t * instance.tiles + g];
+    digit_place[t] = below + counts[RADIX + t * count_rows() + g];
 
     // A bitonic network over (digit, place): places are unique, so the
     // order is total and the sort stable by digit. Each invocation keeps
@@ -1123,8 +1632,9 @@ fn scatter(
             let source = tile_position(g, entry & ((1u << PLACE_BITS) - 1u));
             let dest = digit_place[d] + p - run_start[d];
             values_out[dest] = values[source];
-            // The last pass's keys are not read again.
-            if sort_step.shift + DIGIT_BITS < 32u {
+            // The depth sort's last keys are not read again; the tile
+            // sort's find each tile's run.
+            if sort_step.shift + DIGIT_BITS < 32u || sort_step.source == SOURCE_TILES {
                 keys_out[dest] = keys[source];
             }
         }
@@ -1529,6 +2039,7 @@ mod tests {
                 1000.0,
             ),
             near: 0.1,
+            viewport: [1600.0, 900.0],
         }
     }
 
@@ -1582,7 +2093,9 @@ mod tests {
             sorter.encode(&mut pass, instance);
         }
         queue.submit(std::iter::once(encoder.finish()));
-        let draw = read_u32s(device, queue, &instance.state)[4..].to_vec();
+        // Both draws' arguments: what the cull state holds before the
+        // binning's.
+        let draw = read_u32s(device, queue, &instance.state)[4..13].to_vec();
         let mut sorted = read_u32s(device, queue, &instance.sorted_indices);
         sorted.truncate(draw[1] as usize);
         (sorted, draw)

@@ -54,6 +54,14 @@ SDK. In a version 2 pipeline every other reference is a project shader that
 must exist and compile; a familiar pass name never lets a missing or failed
 custom shader fall back to engine WGSL.
 
+A splat pass with `builtin:gaussian_splat` draws in compute: when the sort runs
+it also bins the splats into 16-pixel screen tiles, and every frame each tile
+blends its pixels front to back (`crates/naive-client/src/splat/raster.rs`).
+Write `raster: quads` on the pass to draw a quad per splat instead; a project's
+own splat shader always draws quads. A view with more (tile, splat) pairs than
+the buffers hold, 3 per splat of the cloud, draws the quads, as when big splats
+fill the view.
+
 Pipelines written up to 0.1.22 say `version: 1`, and keep their 0.1.22
 meaning: rasterize and shadow passes use `builtin:gbuffer` and
 `builtin:shadow` whatever file they name (0.1.22 never read those files), and
