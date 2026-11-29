@@ -37,15 +37,41 @@ impl ScriptRuntime {
             .map_err(|e| e.to_string())?;
 
         // entity.set_position(entity_string_id, x, y, z)
+        // An entity with a physics body moves its body too: otherwise the next
+        // physics sync would put a dynamic body back where it was, and a
+        // kinematic body could not be moved from Lua at all. Kinematic bodies
+        // are driven to the new position (pushing what they meet); dynamic
+        // and fixed bodies are teleported.
         let sw = scene_world.clone();
+        let pw = physics_world.clone();
         let set_pos_fn = self
             .lua
             .create_function(move |_, (id, x, y, z): (String, f32, f32, f32)| {
                 let sw = sw.borrow_mut();
+                let new_pos = glam::Vec3::new(x, y, z);
                 if let Some(&entity) = sw.entity_registry.get(&id) {
                     if let Ok(mut transform) = sw.world.get::<&mut Transform>(entity) {
-                        transform.position = glam::Vec3::new(x, y, z);
+                        transform.position = new_pos;
                         transform.dirty = true;
+                    }
+                    if let Ok(rb) = sw.world.get::<&crate::physics::RigidBody>(entity) {
+                        let rb_handle = rb.handle;
+                        let kinematic = rb.body_type == crate::physics::PhysicsBodyType::Kinematic;
+                        drop(rb);
+                        let mut pw = pw.borrow_mut();
+                        if let Some(body) = pw.rigid_body_set.get_mut(rb_handle) {
+                            let translation = crate::physics::to_rapier_vec(new_pos);
+                            if kinematic {
+                                // Keep any rotation set_rotation queued this frame.
+                                let pose = rapier3d::math::Pose::from_parts(
+                                    translation,
+                                    body.next_position().rotation,
+                                );
+                                body.set_next_kinematic_position(pose);
+                            } else {
+                                body.set_translation(translation, true);
+                            }
+                        }
                     }
                 }
                 Ok(())
@@ -112,8 +138,9 @@ impl ScriptRuntime {
                             drop(rb);
                             let mut pw = pw.borrow_mut();
                             if let Some(body) = pw.rigid_body_set.get_mut(rb_handle) {
+                                // Keep any position set_position queued this frame.
                                 let pose = rapier3d::math::Pose::from_parts(
-                                    body.position().translation,
+                                    body.next_position().translation,
                                     crate::physics::to_rapier_rot(new_rot.normalize()),
                                 );
                                 body.set_next_kinematic_position(pose);

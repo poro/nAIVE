@@ -948,6 +948,104 @@ mod tests {
     use crate::world::SceneWorld;
 
     #[test]
+    fn set_position_moves_physics_bodies() {
+        let scene: SharedSceneWorld = Rc::new(RefCell::new(SceneWorld::new()));
+        let physics: SharedPhysicsWorld = Rc::new(RefCell::new(PhysicsWorld::new(Vec3::ZERO)));
+        let shape = PhysicsShape::Sphere { radius: 0.5 };
+        let add = |id: &str, body_type: PhysicsBodyType| {
+            let entity = scene
+                .borrow_mut()
+                .world
+                .spawn((crate::components::Transform::default(),));
+            let mut pw = physics.borrow_mut();
+            let (handle, _) = match body_type {
+                PhysicsBodyType::Kinematic => pw.add_kinematic_body(
+                    entity,
+                    Vec3::ZERO,
+                    Quat::IDENTITY,
+                    shape.clone(),
+                    false,
+                    0.0,
+                    0.5,
+                ),
+                PhysicsBodyType::Dynamic => pw.add_dynamic_body(
+                    entity,
+                    Vec3::ZERO,
+                    Quat::IDENTITY,
+                    shape.clone(),
+                    1.0,
+                    0.0,
+                    0.5,
+                    false,
+                ),
+                _ => pw.add_static_body(
+                    entity,
+                    Vec3::ZERO,
+                    Quat::IDENTITY,
+                    shape.clone(),
+                    false,
+                    0.0,
+                    0.5,
+                ),
+            };
+            let mut sw = scene.borrow_mut();
+            sw.world
+                .insert_one(entity, RigidBodyComp { handle, body_type })
+                .unwrap();
+            sw.entity_registry.insert(id.to_string(), entity);
+            (entity, handle)
+        };
+        let (kinematic, k_body) = add("lift", PhysicsBodyType::Kinematic);
+        let (dynamic, d_body) = add("crate", PhysicsBodyType::Dynamic);
+        let (_, s_body) = add("wall", PhysicsBodyType::Static);
+        let runtime = ScriptRuntime::new();
+        runtime
+            .register_entity_api(scene.clone(), physics.clone())
+            .unwrap();
+        runtime
+            .lua
+            .load(
+                r#"
+                entity.set_rotation("lift", 0, 90, 0)
+                entity.set_position("lift", 3, 1, 0)
+                entity.set_position("crate", -4, 2, 0)
+                entity.set_position("wall", 0, 0, 5)
+            "#,
+            )
+            .exec()
+            .unwrap();
+
+        let mut pw = physics.borrow_mut();
+        pw.step_fixed();
+        pw.sync_to_ecs(&mut scene.borrow_mut().world);
+        let at = |handle: rapier3d::prelude::RigidBodyHandle| {
+            let t = pw.rigid_body_set[handle].position().translation;
+            Vec3::new(t.x, t.y, t.z)
+        };
+        // The kinematic body reaches both the position and the rotation
+        // queued in the same frame, whichever came first.
+        assert!(at(k_body).distance(Vec3::new(3.0, 1.0, 0.0)) < 1e-4);
+        let yaw = pw.rigid_body_set[k_body].position().rotation;
+        let expected =
+            crate::physics::to_rapier_rot(crate::world::euler_degrees_to_quat([0.0, 90.0, 0.0]));
+        assert!(yaw.dot(expected).abs() > 1.0 - 1e-6);
+        assert!(at(d_body).distance(Vec3::new(-4.0, 2.0, 0.0)) < 1e-4);
+        assert!(at(s_body).distance(Vec3::new(0.0, 0.0, 5.0)) < 1e-4);
+        // The physics sync no longer puts the bodies back.
+        let sw = scene.borrow();
+        for (entity, expected) in [
+            (kinematic, Vec3::new(3.0, 1.0, 0.0)),
+            (dynamic, Vec3::new(-4.0, 2.0, 0.0)),
+        ] {
+            let t = sw
+                .world
+                .get::<&crate::components::Transform>(entity)
+                .unwrap();
+            assert!(t.position.distance(expected) < 1e-4);
+        }
+    }
+
+    #[test]
     fn pending_scripts_initialize_once_and_destroy_without_borrowing_worlds() {
         let scene: SharedSceneWorld = Rc::new(RefCell::new(SceneWorld::new()));
         let physics: SharedPhysicsWorld = Rc::new(RefCell::new(PhysicsWorld::new(Vec3::ZERO)));
