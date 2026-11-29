@@ -84,6 +84,12 @@ pub struct PassDef {
     pub cull: Option<String>,
     #[serde(default)]
     pub dispatch: Option<String>,
+    /// How a splat pass draws: `tiles` (the default for the engine's splat
+    /// shader) blends each screen tile in compute (`splat::raster`);
+    /// `quads` draws a quad per splat, as a project's own splat shader
+    /// always does.
+    #[serde(default)]
+    pub raster: Option<String>,
 }
 
 // ---------------------------------------------------------------------------

@@ -1028,7 +1028,17 @@ struct InstanceUniforms {
     sh_degree: u32,
     count: u32,
     tiles: u32,
-    _pad: vec2<u32>,
+    // The rest is the sort's and the tile raster's (splat::raster).
+    pair_tiles: u32,
+    pair_capacity: u32,
+    view: mat4x4<f32>,
+    projection: mat4x4<f32>,
+    viewport: vec2<f32>,
+    screen_tiles: vec2<u32>,
+    near: f32,
+    _pad0: u32,
+    _pad1: u32,
+    _pad2: u32,
 };
 
 @group(0) @binding(0) var<uniform> camera: CameraUniform;
@@ -1991,6 +2001,15 @@ mod tests {
         let shaders = [
             ("splat render", get_splat_render_wgsl()),
             ("splat sort", crate::splat::sort::SORT_WGSL.to_string()),
+            ("splat binning", crate::splat::raster::BIN_WGSL.to_string()),
+            (
+                "splat raster",
+                crate::splat::raster::RASTER_WGSL.to_string(),
+            ),
+            (
+                "splat resolve",
+                crate::splat::raster::RESOLVE_WGSL.to_string(),
+            ),
         ];
         for (name, source) in &shaders {
             let module = validate(name, source);

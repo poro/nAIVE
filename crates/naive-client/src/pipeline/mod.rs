@@ -107,6 +107,23 @@ pub struct CompiledPass {
     pub depth_target: Option<String>,
     pub wgsl_source: String,
     pub shader_path: PathBuf,
+    /// A splat pass that rasterizes in tiles (`raster: tiles`): the resolve
+    /// draw that writes the raster's pixels to its targets.
+    pub tile_resolve: Option<TileResolve>,
+}
+
+/// The resolve draw of a splat pass rasterized in tiles
+/// (`splat::raster::create_resolve_pipeline`).
+pub struct TileResolve {
+    pub layout: wgpu::BindGroupLayout,
+    pub pipeline: wgpu::RenderPipeline,
+}
+
+impl CompiledPipeline {
+    /// Whether a pass rasterizes splats in tiles, so the sort must bin them.
+    pub fn bins_splats(&self) -> bool {
+        self.passes.iter().any(|pass| pass.tile_resolve.is_some())
+    }
 }
 
 impl CompiledPass {
@@ -266,6 +283,7 @@ passes:
                 sort: None,
                 cull: None,
                 dispatch: None,
+                raster: None,
             },
             PassDef {
                 name: "pass_b".to_string(),
@@ -280,6 +298,7 @@ passes:
                 sort: None,
                 cull: None,
                 dispatch: None,
+                raster: None,
             },
         ];
 

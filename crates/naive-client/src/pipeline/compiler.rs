@@ -7,9 +7,9 @@ use crate::camera::CameraState;
 use crate::mesh::Vertex3D;
 use crate::renderer::DrawUniformPool;
 
-use super::def::{PipelineError, PipelineFile};
+use super::def::{PassDef, PipelineError, PipelineFile};
 use super::resource::{
-    allocate_resources, GpuResource, LightingUniforms, PassType, ShadowUniforms,
+    allocate_resources, GpuResource, LightingUniforms, PassType, ResourceSize, ShadowUniforms,
     SHADOW_UNIFORM_STRIDE,
 };
 use super::shader_source::FullscreenRole;
@@ -396,6 +396,18 @@ pub fn compile_pipeline(
             }
         };
 
+        let tile_resolve = match pass_type {
+            PassType::Splat => splat_tile_resolve(
+                device,
+                pass_def,
+                &shader_path,
+                &color_targets,
+                depth_target.as_deref(),
+                &resources,
+            )?,
+            _ => None,
+        };
+
         compiled_passes.push(CompiledPass {
             name: pass_def.name.clone(),
             pass_type,
@@ -404,6 +416,7 @@ pub fn compile_pipeline(
             depth_target,
             wgsl_source,
             shader_path,
+            tile_resolve,
         });
     }
 
@@ -531,6 +544,71 @@ fn create_rasterize_pipeline(
         multiview_mask: None,
         cache: None,
     })
+}
+
+/// Whether a splat pass rasterizes in tiles: by default with the engine's
+/// splat shader, unless it says `raster: quads`. A project's own splat
+/// shader draws quads.
+fn rasterizes_in_tiles(
+    pass_def: &PassDef,
+    shader_path: &std::path::Path,
+) -> Result<bool, PipelineError> {
+    let builtin = shader_path.as_os_str() == "builtin:gaussian_splat";
+    match pass_def.raster.as_deref() {
+        None => Ok(builtin),
+        Some("quads") => Ok(false),
+        Some("tiles") if builtin => Ok(true),
+        Some("tiles") => Err(PipelineError::InvalidFormat(format!(
+            "Pass '{}': raster: tiles needs shader: builtin:gaussian_splat",
+            pass_def.name
+        ))),
+        Some(other) => Err(PipelineError::InvalidFormat(format!(
+            "Pass '{}': unknown raster '{other}' (tiles or quads)",
+            pass_def.name
+        ))),
+    }
+}
+
+/// A splat pass's resolve draw, if it rasterizes in tiles.
+fn splat_tile_resolve(
+    device: &wgpu::Device,
+    pass_def: &PassDef,
+    shader_path: &std::path::Path,
+    color_targets: &[String],
+    depth_target: Option<&str>,
+    resources: &HashMap<String, GpuResource>,
+) -> Result<Option<super::TileResolve>, PipelineError> {
+    if !rasterizes_in_tiles(pass_def, shader_path)? {
+        return Ok(None);
+    }
+    // The raster covers the camera's viewport: other sizes get the quads,
+    // and their sort need not bin.
+    let viewport_sized = color_targets
+        .iter()
+        .map(String::as_str)
+        .chain(depth_target)
+        .filter_map(|name| resources.get(name))
+        .all(|r| r.size == ResourceSize::Viewport);
+    if !viewport_sized {
+        tracing::info!(
+            "Pass '{}' draws splats as quads: its targets are not the viewport's size",
+            pass_def.name
+        );
+        return Ok(None);
+    }
+    let format = |name: &str| resources.get(name).map(|r| r.format);
+    let color_formats: Vec<_> = color_targets
+        .iter()
+        .map(|name| format(name).unwrap_or(wgpu::TextureFormat::Rgba16Float))
+        .collect();
+    let layout = crate::splat::raster::resolve_layout(device);
+    let pipeline = crate::splat::raster::create_resolve_pipeline(
+        device,
+        &layout,
+        &color_formats,
+        depth_target.and_then(format),
+    );
+    Ok(Some(super::TileResolve { layout, pipeline }))
 }
 
 /// Create the Gaussian splat rendering pipeline.
@@ -1508,4 +1586,30 @@ pub(super) fn lighting_bind_group(
             },
         ],
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn splat_pass(raster: Option<&str>) -> PassDef {
+        serde_norway::from_str(&format!(
+            "{{name: splats, type: splat, shader: unused{}}}",
+            raster.map_or(String::new(), |raster| format!(", raster: {raster}"))
+        ))
+        .unwrap()
+    }
+
+    #[test]
+    fn splat_passes_rasterize_in_tiles_with_the_engine_shader() {
+        let builtin = Path::new("builtin:gaussian_splat");
+        let project = Path::new("shaders/my_splat.slang");
+        assert!(rasterizes_in_tiles(&splat_pass(None), builtin).unwrap());
+        assert!(rasterizes_in_tiles(&splat_pass(Some("tiles")), builtin).unwrap());
+        assert!(!rasterizes_in_tiles(&splat_pass(Some("quads")), builtin).unwrap());
+        assert!(!rasterizes_in_tiles(&splat_pass(None), project).unwrap());
+        assert!(!rasterizes_in_tiles(&splat_pass(Some("quads")), project).unwrap());
+        assert!(rasterizes_in_tiles(&splat_pass(Some("tiles")), project).is_err());
+        assert!(rasterizes_in_tiles(&splat_pass(Some("triangles")), builtin).is_err());
+    }
 }

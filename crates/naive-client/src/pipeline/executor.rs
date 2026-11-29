@@ -794,25 +794,27 @@ fn execute_splat_pass(
         .filter_map(|name| compiled.resources.get(name).map(|r| &r.view))
         .collect();
 
-    let color_attachments: Vec<Option<wgpu::RenderPassColorAttachment>> = color_views
-        .iter()
-        .map(|view| {
-            Some(wgpu::RenderPassColorAttachment {
-                depth_slice: None,
-                view,
-                resolve_target: None,
-                ops: wgpu::Operations {
-                    load: wgpu::LoadOp::Clear(wgpu::Color {
-                        r: 0.0,
-                        g: 0.0,
-                        b: 0.0,
-                        a: 0.0,
-                    }),
-                    store: wgpu::StoreOp::Store,
-                },
+    // The targets start clear: transparent, and as far as depth goes.
+    let color_attachments = |clear: bool| -> Vec<Option<wgpu::RenderPassColorAttachment>> {
+        color_views
+            .iter()
+            .map(|view| {
+                Some(wgpu::RenderPassColorAttachment {
+                    depth_slice: None,
+                    view,
+                    resolve_target: None,
+                    ops: wgpu::Operations {
+                        load: if clear {
+                            wgpu::LoadOp::Clear(wgpu::Color::TRANSPARENT)
+                        } else {
+                            wgpu::LoadOp::Load
+                        },
+                        store: wgpu::StoreOp::Store,
+                    },
+                })
             })
-        })
-        .collect();
+            .collect()
+    };
 
     let depth_view = pass
         .depth_target
@@ -820,14 +822,20 @@ fn execute_splat_pass(
         .and_then(|name| compiled.resources.get(name))
         .map(|r| &r.view);
 
-    let depth_attachment = depth_view.map(|view| wgpu::RenderPassDepthStencilAttachment {
-        view,
-        depth_ops: Some(wgpu::Operations {
-            load: wgpu::LoadOp::Clear(1.0),
-            store: wgpu::StoreOp::Store,
-        }),
-        stencil_ops: None,
-    });
+    let depth_attachment = |clear: bool| {
+        depth_view.map(|view| wgpu::RenderPassDepthStencilAttachment {
+            view,
+            depth_ops: Some(wgpu::Operations {
+                load: if clear {
+                    wgpu::LoadOp::Clear(1.0)
+                } else {
+                    wgpu::LoadOp::Load
+                },
+                store: wgpu::StoreOp::Store,
+            }),
+            stencil_ops: None,
+        })
+    };
 
     // Get the splat data bind group layout
     let splat_layout = match &compiled.splat_data_bind_group_layout {
@@ -835,11 +843,95 @@ fn execute_splat_pass(
         None => return,
     };
 
+    // The raster covers the camera's viewport: a target of another size
+    // gets the quads.
+    let target_size = pass
+        .color_targets
+        .iter()
+        .chain(&pass.depth_target)
+        .find_map(|name| compiled.resources.get(name))
+        .map(|r| [r.texture.width(), r.texture.height()]);
+    let tile_raster = splat_cache
+        .tile_raster()
+        .filter(|(_, target)| target_size == Some(target.viewport));
+    if let (Some(resolve), Some((rasterizer, target))) = (&pass.tile_resolve, tile_raster) {
+        // Each entity in turn: its raster, then a draw that blends the
+        // raster's pixels over what earlier entities drew, as their quads
+        // would have been. A view with too many pairs draws the quads.
+        let mut clear = true;
+        for (entity, splat) in scene_world
+            .world
+            .query::<(hecs::Entity, &GaussianSplat)>()
+            .iter()
+        {
+            let Some(instance) = splat_cache
+                .instance(entity)
+                .filter(|instance| instance.handle == splat.splat_handle)
+            else {
+                continue;
+            };
+            let gpu_splat = splat_cache.get(splat.splat_handle);
+            let raster_bind_group =
+                instance.raster_bind_group(device, rasterizer, gpu_splat, target);
+            if let Some(bind_group) = &raster_bind_group {
+                let mut compute = encoder.begin_compute_pass(&wgpu::ComputePassDescriptor {
+                    label: Some(crate::gpu_timer::SPLAT_RASTER),
+                    timestamp_writes: timer
+                        .and_then(|t| t.compute_pass(crate::gpu_timer::SPLAT_RASTER)),
+                });
+                instance.rasterize(&mut compute, rasterizer, bind_group);
+            }
+            let color_attachments = color_attachments(clear);
+            let mut render_pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
+                label: Some(&pass.name),
+                color_attachments: &color_attachments,
+                depth_stencil_attachment: depth_attachment(clear),
+                timestamp_writes: timer.and_then(|t| t.render_pass(&pass.name)),
+                occlusion_query_set: None,
+                multiview_mask: None,
+            });
+            clear = false;
+            let splat_bind_group = instance.draw_bind_group(device, splat_layout, gpu_splat);
+            if raster_bind_group.is_some() {
+                render_pass.set_pipeline(&resolve.pipeline);
+                render_pass.set_bind_group(
+                    0,
+                    &instance.resolve_bind_group(device, &resolve.layout, target),
+                    &[],
+                );
+                instance.resolve(&mut render_pass);
+            }
+            render_pass.set_pipeline(&pass.pipeline);
+            render_pass.set_bind_group(0, &camera_state.bind_group, &[]);
+            render_pass.set_bind_group(1, &splat_bind_group, &[]);
+            if raster_bind_group.is_some() {
+                instance.draw_fallback(&mut render_pass);
+            } else {
+                // Not binned yet: draw the quads.
+                instance.draw(&mut render_pass);
+            }
+        }
+        if clear {
+            // No splats: clear the targets all the same.
+            let color_attachments = color_attachments(true);
+            encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
+                label: Some(&pass.name),
+                color_attachments: &color_attachments,
+                depth_stencil_attachment: depth_attachment(true),
+                timestamp_writes: timer.and_then(|t| t.render_pass(&pass.name)),
+                occlusion_query_set: None,
+                multiview_mask: None,
+            });
+        }
+        return;
+    }
+
     {
+        let color_attachments = color_attachments(true);
         let mut render_pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
             label: Some(&pass.name),
             color_attachments: &color_attachments,
-            depth_stencil_attachment: depth_attachment,
+            depth_stencil_attachment: depth_attachment(true),
             timestamp_writes: timer.and_then(|t| t.render_pass(&pass.name)),
             occlusion_query_set: None,
             multiview_mask: None,

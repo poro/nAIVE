@@ -33,6 +33,10 @@ pub const FEATURES: wgpu::Features = wgpu::Features::TIMESTAMP_QUERY;
 pub const SWARMS: &str = "swarms";
 /// The splat sort's compute pass.
 pub const SPLAT_SORT: &str = "splat sort";
+/// The splat sort's binning into screen tiles, for the tile raster.
+pub const SPLAT_TILES: &str = "splat tiles";
+/// The splat pass's tile raster.
+pub const SPLAT_RASTER: &str = "splat raster";
 
 /// Average GPU milliseconds per frame over the last frames measured.
 #[derive(Clone, Debug, Default, PartialEq)]
