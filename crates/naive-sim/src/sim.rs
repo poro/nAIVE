@@ -98,7 +98,11 @@ pub fn update_fps_controller(
 
         // Vertical velocity for gravity + jump
         let mut vel_y = cc.velocity.y;
-        if cc.grounded {
+        // Grounded only counts while not rising. Right after a jump the
+        // character is still within the controller's ground detection (at a
+        // high frame rate the first frame lifts it a few centimetres), and
+        // zeroing the velocity there cancelled the jump.
+        if cc.grounded && cc.velocity.y <= 0.0 {
             vel_y = 0.0;
             if input.just_pressed("jump") {
                 vel_y = cc.jump_impulse;
@@ -1448,5 +1452,110 @@ mod tests {
             Some(5.0),
             "the script's set_velocity call should have taken effect"
         );
+    }
+
+    #[test]
+    fn jumps_leave_the_ground_at_any_frame_rate() {
+        use crate::input::{InputBindings, InputState};
+        use crate::physics::CharacterController;
+        use crate::physics::Collider as ColliderComp;
+
+        for fps in [60.0f32, 120.0, 240.0] {
+            let scene: SharedSceneWorld = Rc::new(RefCell::new(SceneWorld::new()));
+            let physics: SharedPhysicsWorld =
+                Rc::new(RefCell::new(PhysicsWorld::new(Vec3::new(0.0, -9.81, 0.0))));
+            let ground = scene.borrow_mut().world.spawn(());
+            physics.borrow_mut().add_static_body(
+                ground,
+                Vec3::new(0.0, -0.5, 0.0),
+                Quat::IDENTITY,
+                PhysicsShape::Box {
+                    half_extents: Vec3::new(20.0, 0.5, 20.0),
+                },
+                false,
+                0.0,
+                0.5,
+            );
+            let player = scene
+                .borrow_mut()
+                .world
+                .spawn((crate::components::Transform::default(),));
+            let (body, collider) = physics.borrow_mut().add_character_body(
+                player,
+                Vec3::new(0.0, 0.9, 0.0),
+                0.55,
+                0.35,
+            );
+            scene
+                .borrow_mut()
+                .world
+                .insert(
+                    player,
+                    (
+                        RigidBodyComp {
+                            handle: body,
+                            body_type: PhysicsBodyType::Kinematic,
+                        },
+                        ColliderComp {
+                            handle: collider,
+                            shape: PhysicsShape::Capsule {
+                                half_height: 0.55,
+                                radius: 0.35,
+                            },
+                            is_trigger: false,
+                        },
+                        CharacterController {
+                            jump_impulse: 7.0,
+                            ..Default::default()
+                        },
+                        Player::default(),
+                    ),
+                )
+                .unwrap();
+            let input: SharedInputState =
+                Rc::new(RefCell::new(InputState::new(InputBindings::default())));
+            input.borrow_mut().cursor_captured = true;
+            let dt = 1.0 / fps;
+            let frame = || {
+                input.borrow_mut().begin_frame();
+                update_fps_controller(&input, &scene, &physics, dt);
+                run_fixed_steps(&physics, &scene, None, dt);
+            };
+            // Settle on the ground, then press jump for one frame.
+            for _ in 0..(fps as usize) {
+                frame();
+            }
+            let height = || {
+                scene
+                    .borrow()
+                    .world
+                    .get::<&crate::components::Transform>(player)
+                    .unwrap()
+                    .position
+                    .y
+            };
+            let start = height();
+            input.borrow_mut().inject_key_press("Space");
+            frame();
+            input.borrow_mut().inject_key_release("Space");
+            let mut peak = start;
+            // Up and down takes about 1.4 s; watch for 2.
+            for _ in 0..(2 * fps as usize) {
+                frame();
+                peak = peak.max(height());
+            }
+            // v^2 / 2g = 2.5 m for a 7 m/s jump; allow for the discrete steps.
+            assert!(
+                peak - start > 2.0,
+                "at {fps} fps a jump should rise about 2.5 m, rose {:.3} m",
+                peak - start
+            );
+            // And it comes back down to the ground.
+            let end = height();
+            assert!(
+                peak - end > 2.0 && end < 1.0,
+                "at {fps} fps the jump should land: peak {peak:.3}, ended at {end:.3}"
+            );
+        }
     }
 }
