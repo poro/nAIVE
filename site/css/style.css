@@ -102,7 +102,7 @@ tr:last-child td{border-bottom:none}
 
 /* PIPELINE FLOW */
 .pipeline-flow{display:flex;align-items:center;gap:0;margin:32px 0;overflow-x:auto;padding:20px 0}
-.pipe-step{background:var(--bg2);border:1px solid var(--border);border-radius:12px;padding:20px 24px;text-align:center;min-width:150px;flex-shrink:0}
+.pipe-step{background:var(--bg2);border:1px solid var(--border);border-radius:12px;padding:20px 12px;text-align:center;flex:1 1 0;min-width:120px}
 .pipe-step h4{font-family:var(--mono);font-size:0.85rem;color:#fff;margin-bottom:4px}
 .pipe-step p{font-size:0.72rem;color:var(--text3)}
 .pipe-arrow{color:var(--text3);font-size:1.3rem;padding:0 4px;flex-shrink:0}

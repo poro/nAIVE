@@ -85,12 +85,12 @@
     <h2>AI-Native by Design</h2>
     <p class="desc">Every architectural decision in nAIVE was made to enable AI collaboration. Not as a plugin — as the foundation.</p>
     <div class="features-grid">
-      <div class="feature"><div class="icon">⚡</div><h3>Sub-Second Hot-Reload</h3><p>Shaders in &lt;200ms, scenes in &lt;100ms, scripts in &lt;50ms. Zero frame drops. State preserved across reloads. 100x faster than Unity/Unreal.</p></div>
+      <div class="feature"><div class="icon">⚡</div><h3>Sub-Second Hot-Reload</h3><p>Shaders in &lt;200ms, scenes in &lt;100ms, scripts in &lt;50ms. Zero frame drops. State preserved across reloads.</p></div>
       <div class="feature"><div class="icon">📄</div><h3>YAML-Driven Everything</h3><p>Scenes, render pipelines, materials, input bindings — all human-readable YAML. Git-friendly, diffable, and trivially generatable by LLMs.</p></div>
       <div class="feature"><div class="icon">🧠</div><h3>MCP Command Interface</h3><p>20 typed tools over a Unix socket: spawn and edit entities, run Lua, capture frames and diff screenshots, run tests, benchmark, undo. Claude, GPT, or your own agent drives the running engine.</p></div>
       <div class="feature"><div class="icon">🧪</div><h3>Headless AI Playtesting</h3><p>The simulation lives in its own GPU-free crate, and tests step it through the same ordered frame schedule as the game: the same construction, physics, Lua and frame order — no GPU, no window. Fixed timestep, supervised runs with hard deadlines.</p></div>
       <div class="feature"><div class="icon">🔺</div><h3>Declarative Render DAG</h3><p>One YAML file defines the deferred PBR pipeline: shadows, G-buffer, Gaussian splats, lighting, bloom, tonemap, FXAA. Topological sorting and cycle detection built in.</p></div>
-      <div class="feature"><div class="icon">🌐</div><h3>Gaussian Splats (3DGS)</h3><p>First-class engine feature. PLY loading, depth compositing with mesh geometry, hardware-accelerated rendering. Not a plugin — built in.</p></div>
+      <div class="feature"><div class="icon">🌐</div><h3>Gaussian Splats (3DGS)</h3><p>Built in, not a plugin. PLY captures with spherical harmonics up to degree 3, culled by cluster and sorted with a GPU radix sort, then drawn in compute a screen tile at a time and depth-composited with meshes.</p></div>
       <div class="feature"><div class="icon">💥</div><h3>Dynamic Physics</h3><p><code>entity.spawn_dynamic()</code> for runtime physics bodies. Physics materials with restitution/friction, CCD for fast projectiles, impulse/force/velocity API.</p></div>
       <div class="feature"><div class="icon">🎮</div><h3>19 Embedded Demos</h3><p>Run <code>naive demo</code> to browse and launch any of 19 demos across 6 categories — no downloads needed. Getting Started, Physics, Visual, Gameplay, Stress Test, Showcase.</p></div>
       <div class="feature"><div class="icon">🐜</div><h3>GPU Swarms</h3><p>50,000 units moving, separating, path-finding on flow fields and fighting in GPU compute — about 1,000 fps on an M4 Max. Driven from Lua with the <code>swarm</code> API.</p></div>
@@ -106,7 +106,7 @@
     <div class="section-label">Self-Improving Engine</div>
     <h2>Dev Feedback Loop</h2>
     <p class="desc">Every AI-built game is a test case. Zero-cost feedback. Structured, not narrative.</p>
-    <p style="color:var(--text2);max-width:720px;margin-bottom:32px;line-height:1.7">Every <code>naive init</code> project includes a structured <code>dev.log</code> template. AI agents maintain it throughout development (instructed via CLAUDE.md), recording what worked, what broke, and what's missing. When done, <code>naive submit-log</code> posts it as a GitHub Issue with the <code>dev-log</code> label. The engine agent reads all dev.logs worldwide and evolutionarily improves the engine. The more games built, the better the engine gets.</p>
+    <p style="color:var(--text2);max-width:720px;margin-bottom:32px;line-height:1.7">Every <code>naive init</code> project includes a structured <code>dev.log</code> template. AI agents maintain it throughout development (instructed via CLAUDE.md), recording what worked, what broke, and what's missing. When done, <code>naive submit-log</code> posts it as a GitHub issue with the <code>dev-log</code> label, where what broke in a game becomes an engine fix. The more games built, the better the engine gets.</p>
     <div class="pipeline-flow">
       <div class="pipe-step"><h4>naive init</h4><p>Project + dev.log template</p></div>
       <span class="pipe-arrow">→</span>
@@ -114,7 +114,7 @@
       <span class="pipe-arrow">→</span>
       <div class="pipe-step"><h4>submit-log</h4><p>GitHub Issue · dev-log label</p></div>
       <span class="pipe-arrow">→</span>
-      <div class="pipe-step"><h4>Triage</h4><p>Engine agent reads all logs</p></div>
+      <div class="pipe-step"><h4>Triage</h4><p>Logs become engine issues</p></div>
       <span class="pipe-arrow">→</span>
       <div class="pipe-step"><h4>Improve</h4><p>Engine evolves</p></div>
       <span class="pipe-arrow">→</span>
@@ -229,7 +229,7 @@
       <div class="card"><h3>Data Layer — YAML + glTF</h3><ul>
         <li>YAML for scenes, pipelines, materials, input, events</li>
         <li>glTF 2.0 mesh loading with procedural fallbacks</li>
-        <li>PLY Gaussian splat loading with SH extraction</li>
+        <li>3DGS PLY captures, spherical harmonics up to degree 3</li>
         <li>Git-friendly, diffable, AI-generatable</li>
         <li>No binary blobs, no proprietary formats</li>
       </ul></div>
@@ -251,7 +251,7 @@
         <li>Structured dev.log in every project</li>
         <li>AI agents maintain logs during development</li>
         <li>naive submit-log → GitHub Issues with dev-log label</li>
-        <li>Engine agent reads all logs, improves engine</li>
+        <li>Logs become engine issues and fixes</li>
         <li>Virtuous cycle: more games = better engine</li>
       </ul></div>
       <div class="card"><h3>Demo System — 19 Embedded</h3><ul>
@@ -269,7 +269,7 @@
   <div class="container">
     <div class="section-label">Comparison</div>
     <h2>nAIVE vs. The Incumbents</h2>
-    <p class="desc">How nAIVE stacks up against Unity 6, Unreal 5.7, Godot 4.5, and Bevy 0.18.</p>
+    <p class="desc">How nAIVE stacks up against Unity 6, Unreal 5.7 and Godot 4.5.</p>
     <div class="table-wrap">
       <table>
         <thead><tr><th>Capability</th><th>nAIVE</th><th>Unity 6</th><th>Unreal 5.7</th><th>Godot 4.5</th></tr></thead>
@@ -279,11 +279,11 @@
           <tr><td>Scene Hot-Reload</td><td class="winner">&lt;100ms</td><td class="poor">30-60s</td><td class="poor">N/A (binary)</td><td class="ok">1-2s</td></tr>
           <tr><td>Data Format</td><td class="winner">YAML (AI-readable)</td><td class="poor">Binary blobs</td><td class="poor">Binary .uasset</td><td class="ok">tscn (text)</td></tr>
           <tr><td>Pipeline Definition</td><td class="winner">One YAML file</td><td class="ok">~500 lines C#</td><td class="poor">~800 lines C++</td><td class="poor">Fixed pipeline</td></tr>
-          <tr><td>AI Control Interface</td><td class="winner">Native MCP</td><td class="poor">None</td><td class="poor">None</td><td class="poor">None</td></tr>
+          <tr><td>AI Control Interface</td><td class="winner">Native MCP</td><td class="ok">Add-ons</td><td class="ok">Add-ons</td><td class="ok">Add-ons</td></tr>
           <tr><td>Headless Testing</td><td class="winner">Built-in, no GPU</td><td class="ok">Batch mode (limited)</td><td class="poor">Gauntlet (complex)</td><td class="ok">GUT plugin</td></tr>
-          <tr><td>Gaussian Splats</td><td class="winner">First-class</td><td class="poor">No support</td><td class="poor">No support</td><td class="poor">No support</td></tr>
+          <tr><td>Gaussian Splats</td><td class="winner">Built in, GPU-sorted</td><td class="ok">Plugins</td><td class="ok">Plugins</td><td class="ok">Plugins</td></tr>
           <tr><td>Built-in Demo Browser</td><td class="winner">19 demos, one command</td><td class="poor">Manual setup</td><td class="poor">Manual setup</td><td class="poor">Manual setup</td></tr>
-          <tr><td>Dev Feedback Loop</td><td class="winner">Structured dev.log → auto-triage</td><td class="poor">None</td><td class="poor">None</td><td class="poor">None</td></tr>
+          <tr><td>Dev Feedback Loop</td><td class="winner">Structured dev.log → GitHub issue</td><td class="poor">None</td><td class="poor">None</td><td class="poor">None</td></tr>
           <tr><td>License</td><td class="winner">MIT (open source)</td><td class="ok">Free (revenue cap)</td><td class="poor">5% royalty &gt; $1M</td><td class="winner">MIT</td></tr>
         </tbody>
       </table>
