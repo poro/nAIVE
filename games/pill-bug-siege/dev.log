@@ -1,0 +1,77 @@
+# Dev Log — Pill Bug Siege
+
+## Engine Version
+nAIVE v0.1.26 (Homebrew build), macOS, Apple M4 Max
+
+## Game Type
+Arena defence: a sunflower turret fires seed projectiles at three waves of
+pill bugs rolling in toward its seedling bed.
+
+## Agent
+Claude (Opus 5.5) in Claude Code, working alone; engine driven over the
+command socket.
+
+## Date
+2026-11-28, 11:13 to about 11:25 PM Arizona time.
+
+---
+
+## What Worked Well
+- `entity.spawn_projectile` is one call per shot: the seeds fly, damage
+  whatever has `health`, skip their owner (the bed, so stray seeds never
+  hurt it) and expire. No projectile code in the game.
+- `health` + `on_damage` + `on_death` on 42 dynamic bugs, with deaths
+  counted through the shared `game` table.
+- Static `collision_damage` "thorns" kill bugs that roll into them: that is
+  how the headless tests kill bugs without projectiles.
+- `physics.get_velocity` / `set_velocity` each frame roll dynamic spheres
+  toward a point while keeping gravity.
+- `camera.screen_to_ray` for mouse aiming at the ground.
+- `entity.has_tag` / `find_by_tag` for waves (`wave_1`..`wave_3`, `big`).
+- A socket bot (turn toward the nearest bug with A/D, hold Space) played
+  whole games and was what showed the first balance was unwinnable.
+
+## Pain Points
+- **Bugs carrying `collision_damage` would destroy each other.** Collision
+  damage applies to any entity with `health`, and `destroy_on_hit` removes
+  the damager on any such hit, so two bugs bumping would both be hurt and
+  vanish. The bed handles bug contact in its own `on_collision` instead.
+- **`get_game_value` returns `true` for a table**, not the table or an
+  error. The per-wave counts are mirrored into plain numbers for the tests.
+- **The test VM has no `entity`, `physics` or `events` tables** (only
+  `swarm` of the engine APIs), so a test can't damage, move or spawn
+  anything; with spawns also dropped headless, projectiles can't be tested
+  at all.
+- Particles are still not drawn: the death burst does nothing visible.
+- **`capture_frame` with `include_ui` can pair a current scene with an old
+  HUD.** It draws the HUD from the last frame presented to the window; while
+  the window isn't being presented, the scene keeps updating and the HUD
+  doesn't (one capture showed wave 3 in the scene and "Wave 1, Shots 17" in
+  the HUD). Running one `benchmark` frame before the capture refreshes it.
+- **The engine stalls when its window isn't on screen** (main thread in
+  `CAMetalLayer nextDrawable`): once more this session, capture and status
+  commands timed out for about a minute after launch, until the window was
+  visible.
+- `procedural:torus` scales with its tube, so a large thin ring (planned as
+  wave markers on the ground) isn't possible; the rings were dropped.
+
+## Workarounds
+- Thorns with `collision_damage` stand in for projectiles in tests.
+- The bed's `on_collision` applies bug damage with `entity.damage`.
+
+## Missing Features
+- Spawning (and projectiles) in the headless runner, or `entity` access
+  from the test VM.
+- A way to read a table from `game` in tests.
+
+## Performance Notes
+- `benchmark`, 600 frames offscreen at 2560x1440 with wave 1 rolling in
+  (42 dynamic bodies): 998, 1,046 and 1,054 fps in three runs.
+
+## Overall Rating
+Rating: 4/5
+Notes: Projectiles and health did most of the work with very little code.
+The test runner's limits shaped how the tests could be written.
+
+
+## Submitted: 2026-11-28 22:22 — https://github.com/poro/nAIVE/issues/88

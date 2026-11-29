@@ -1,0 +1,1066 @@
+name: "Pill Bug Siege"
+settings:
+  ambient_light: [0.14, 0.14, 0.13]
+  gravity: [0, -9.81, 0]
+  sky:
+    zenith: [0.25, 0.45, 0.80]
+    horizon: [0.80, 0.86, 0.90]
+    ground: [0.20, 0.25, 0.15]
+    intensity: 0.6
+
+entities:
+  - id: garden
+    tags: [first_wave_20]
+    components:
+      transform:
+        position: [0, 0, 0]
+      script:
+        source: logic/game.lua
+  - id: main_camera
+    components:
+      transform:
+        position: [0, 25, 19]
+        rotation: [-53, 0, 0]
+      camera:
+        fov: 55
+        near: 0.1
+        far: 200
+        role: main
+  - id: sun
+    components:
+      transform:
+        position: [0, 0, 0]
+      directional_light:
+        direction: [-0.4, -1.0, -0.3]
+        color: [1.0, 0.94, 0.84]
+        intensity: 1.7
+        shadow_extent: 30
+  - id: ground
+    components:
+      transform:
+        position: [0, -0.25, 0]
+        scale: [90, 0.5, 90]
+      mesh_renderer:
+        mesh: procedural:cube
+        material: assets/materials/grass.yaml
+      rigid_body:
+        body_type: static
+      collider:
+        shape: box
+        half_extents: [45, 0.25, 45]
+        friction: 0.8
+  - id: bed
+    components:
+      transform:
+        position: [0, 0.3, 0]
+        scale: [4.4, 0.6, 4.4]
+      mesh_renderer:
+        mesh: procedural:cylinder
+        material: assets/materials/soil.yaml
+      rigid_body:
+        body_type: static
+      collider:
+        shape: box
+        half_extents: [1.8, 0.3, 1.8]
+        friction: 0.5
+      health:
+        max: 30
+      script:
+        source: logic/bed.lua
+  - id: seedling_1
+    components:
+      transform:
+        position: [1.50, 0.8, 0.00]
+        scale: [0.22, 0.4, 0.22]
+      mesh_renderer:
+        mesh: procedural:cone
+        material: assets/materials/leaf.yaml
+  - id: seedling_2
+    components:
+      transform:
+        position: [1.21, 0.8, 0.88]
+        scale: [0.22, 0.4, 0.22]
+      mesh_renderer:
+        mesh: procedural:cone
+        material: assets/materials/leaf.yaml
+  - id: seedling_3
+    components:
+      transform:
+        position: [0.46, 0.8, 1.43]
+        scale: [0.22, 0.4, 0.22]
+      mesh_renderer:
+        mesh: procedural:cone
+        material: assets/materials/leaf.yaml
+  - id: seedling_4
+    components:
+      transform:
+        position: [-0.46, 0.8, 1.43]
+        scale: [0.22, 0.4, 0.22]
+      mesh_renderer:
+        mesh: procedural:cone
+        material: assets/materials/leaf.yaml
+  - id: seedling_5
+    components:
+      transform:
+        position: [-1.21, 0.8, 0.88]
+        scale: [0.22, 0.4, 0.22]
+      mesh_renderer:
+        mesh: procedural:cone
+        material: assets/materials/leaf.yaml
+  - id: seedling_6
+    components:
+      transform:
+        position: [-1.50, 0.8, 0.00]
+        scale: [0.22, 0.4, 0.22]
+      mesh_renderer:
+        mesh: procedural:cone
+        material: assets/materials/leaf.yaml
+  - id: seedling_7
+    components:
+      transform:
+        position: [-1.21, 0.8, -0.88]
+        scale: [0.22, 0.4, 0.22]
+      mesh_renderer:
+        mesh: procedural:cone
+        material: assets/materials/leaf.yaml
+  - id: seedling_8
+    components:
+      transform:
+        position: [-0.46, 0.8, -1.43]
+        scale: [0.22, 0.4, 0.22]
+      mesh_renderer:
+        mesh: procedural:cone
+        material: assets/materials/leaf.yaml
+  - id: seedling_9
+    components:
+      transform:
+        position: [0.46, 0.8, -1.43]
+        scale: [0.22, 0.4, 0.22]
+      mesh_renderer:
+        mesh: procedural:cone
+        material: assets/materials/leaf.yaml
+  - id: seedling_10
+    components:
+      transform:
+        position: [1.21, 0.8, -0.88]
+        scale: [0.22, 0.4, 0.22]
+      mesh_renderer:
+        mesh: procedural:cone
+        material: assets/materials/leaf.yaml
+  - id: stem
+    components:
+      transform:
+        position: [0, 2.0, 0]
+        scale: [0.3, 3.2, 0.3]
+      mesh_renderer:
+        mesh: procedural:cylinder
+        material: assets/materials/leaf.yaml
+  - id: flower
+    components:
+      transform:
+        position: [0, 3.6, 0]
+        scale: [4.6, 4.6, 4.6]
+      mesh_renderer:
+        mesh: procedural:torus
+        material: assets/materials/petal.yaml
+      script:
+        source: logic/sunflower.lua
+  - id: flower_disc
+    components:
+      transform:
+        position: [0, 3.6, 0]
+        scale: [1.35, 0.25, 1.35]
+      mesh_renderer:
+        mesh: procedural:cylinder
+        material: assets/materials/disc.yaml
+  - id: aim_marker
+    components:
+      transform:
+        position: [0, 0.05, -6]
+        scale: [0.5, 0.05, 0.5]
+      mesh_renderer:
+        mesh: procedural:cylinder
+        material: assets/materials/marker.yaml
+        cast_shadows: false
+  - id: bug_1_1
+    tags: [bug, wave_1]
+    components:
+      transform:
+        position: [22.17, 0.6, 9.18]
+        scale: [1.2, 1.2, 1.2]
+      mesh_renderer:
+        mesh: procedural:sphere
+        material: assets/materials/bug.yaml
+      rigid_body:
+        body_type: dynamic
+        mass: 1.0
+      collider:
+        shape: sphere
+        radius: 0.6
+        restitution: 0.1
+        friction: 0.8
+      health:
+        max: 1
+      script:
+        source: logic/bug.lua
+  - id: bug_1_2
+    tags: [bug, wave_1]
+    components:
+      transform:
+        position: [9.18, 0.6, 22.17]
+        scale: [1.2, 1.2, 1.2]
+      mesh_renderer:
+        mesh: procedural:sphere
+        material: assets/materials/bug.yaml
+      rigid_body:
+        body_type: dynamic
+        mass: 1.0
+      collider:
+        shape: sphere
+        radius: 0.6
+        restitution: 0.1
+        friction: 0.8
+      health:
+        max: 1
+      script:
+        source: logic/bug.lua
+  - id: bug_1_3
+    tags: [bug, wave_1]
+    components:
+      transform:
+        position: [-9.18, 0.6, 22.17]
+        scale: [1.2, 1.2, 1.2]
+      mesh_renderer:
+        mesh: procedural:sphere
+        material: assets/materials/bug.yaml
+      rigid_body:
+        body_type: dynamic
+        mass: 1.0
+      collider:
+        shape: sphere
+        radius: 0.6
+        restitution: 0.1
+        friction: 0.8
+      health:
+        max: 1
+      script:
+        source: logic/bug.lua
+  - id: bug_1_4
+    tags: [bug, wave_1]
+    components:
+      transform:
+        position: [-22.17, 0.6, 9.18]
+        scale: [1.2, 1.2, 1.2]
+      mesh_renderer:
+        mesh: procedural:sphere
+        material: assets/materials/bug.yaml
+      rigid_body:
+        body_type: dynamic
+        mass: 1.0
+      collider:
+        shape: sphere
+        radius: 0.6
+        restitution: 0.1
+        friction: 0.8
+      health:
+        max: 1
+      script:
+        source: logic/bug.lua
+  - id: bug_1_5
+    tags: [bug, wave_1]
+    components:
+      transform:
+        position: [-22.17, 0.6, -9.18]
+        scale: [1.2, 1.2, 1.2]
+      mesh_renderer:
+        mesh: procedural:sphere
+        material: assets/materials/bug.yaml
+      rigid_body:
+        body_type: dynamic
+        mass: 1.0
+      collider:
+        shape: sphere
+        radius: 0.6
+        restitution: 0.1
+        friction: 0.8
+      health:
+        max: 1
+      script:
+        source: logic/bug.lua
+  - id: bug_1_6
+    tags: [bug, wave_1]
+    components:
+      transform:
+        position: [-9.18, 0.6, -22.17]
+        scale: [1.2, 1.2, 1.2]
+      mesh_renderer:
+        mesh: procedural:sphere
+        material: assets/materials/bug.yaml
+      rigid_body:
+        body_type: dynamic
+        mass: 1.0
+      collider:
+        shape: sphere
+        radius: 0.6
+        restitution: 0.1
+        friction: 0.8
+      health:
+        max: 1
+      script:
+        source: logic/bug.lua
+  - id: bug_1_7
+    tags: [bug, wave_1]
+    components:
+      transform:
+        position: [9.18, 0.6, -22.17]
+        scale: [1.2, 1.2, 1.2]
+      mesh_renderer:
+        mesh: procedural:sphere
+        material: assets/materials/bug.yaml
+      rigid_body:
+        body_type: dynamic
+        mass: 1.0
+      collider:
+        shape: sphere
+        radius: 0.6
+        restitution: 0.1
+        friction: 0.8
+      health:
+        max: 1
+      script:
+        source: logic/bug.lua
+  - id: bug_1_8
+    tags: [bug, wave_1]
+    components:
+      transform:
+        position: [22.17, 0.6, -9.18]
+        scale: [1.2, 1.2, 1.2]
+      mesh_renderer:
+        mesh: procedural:sphere
+        material: assets/materials/bug.yaml
+      rigid_body:
+        body_type: dynamic
+        mass: 1.0
+      collider:
+        shape: sphere
+        radius: 0.6
+        restitution: 0.1
+        friction: 0.8
+      health:
+        max: 1
+      script:
+        source: logic/bug.lua
+  - id: bug_2_1
+    tags: [bug, wave_2, big]
+    components:
+      transform:
+        position: [24.33, 1.0, 11.71]
+        scale: [2.0, 2.0, 2.0]
+      mesh_renderer:
+        mesh: procedural:sphere
+        material: assets/materials/bug_big.yaml
+      rigid_body:
+        body_type: dynamic
+        mass: 3.0
+      collider:
+        shape: sphere
+        radius: 1.0
+        restitution: 0.1
+        friction: 0.8
+      health:
+        max: 3
+      script:
+        source: logic/bug.lua
+  - id: bug_2_2
+    tags: [bug, wave_2]
+    components:
+      transform:
+        position: [16.83, 0.6, 21.11]
+        scale: [1.2, 1.2, 1.2]
+      mesh_renderer:
+        mesh: procedural:sphere
+        material: assets/materials/bug.yaml
+      rigid_body:
+        body_type: dynamic
+        mass: 1.0
+      collider:
+        shape: sphere
+        radius: 0.6
+        restitution: 0.1
+        friction: 0.8
+      health:
+        max: 1
+      script:
+        source: logic/bug.lua
+  - id: bug_2_3
+    tags: [bug, wave_2]
+    components:
+      transform:
+        position: [6.01, 0.6, 26.32]
+        scale: [1.2, 1.2, 1.2]
+      mesh_renderer:
+        mesh: procedural:sphere
+        material: assets/materials/bug.yaml
+      rigid_body:
+        body_type: dynamic
+        mass: 1.0
+      collider:
+        shape: sphere
+        radius: 0.6
+        restitution: 0.1
+        friction: 0.8
+      health:
+        max: 1
+      script:
+        source: logic/bug.lua
+  - id: bug_2_4
+    tags: [bug, wave_2]
+    components:
+      transform:
+        position: [-6.01, 0.6, 26.32]
+        scale: [1.2, 1.2, 1.2]
+      mesh_renderer:
+        mesh: procedural:sphere
+        material: assets/materials/bug.yaml
+      rigid_body:
+        body_type: dynamic
+        mass: 1.0
+      collider:
+        shape: sphere
+        radius: 0.6
+        restitution: 0.1
+        friction: 0.8
+      health:
+        max: 1
+      script:
+        source: logic/bug.lua
+  - id: bug_2_5
+    tags: [bug, wave_2]
+    components:
+      transform:
+        position: [-16.83, 0.6, 21.11]
+        scale: [1.2, 1.2, 1.2]
+      mesh_renderer:
+        mesh: procedural:sphere
+        material: assets/materials/bug.yaml
+      rigid_body:
+        body_type: dynamic
+        mass: 1.0
+      collider:
+        shape: sphere
+        radius: 0.6
+        restitution: 0.1
+        friction: 0.8
+      health:
+        max: 1
+      script:
+        source: logic/bug.lua
+  - id: bug_2_6
+    tags: [bug, wave_2]
+    components:
+      transform:
+        position: [-24.33, 0.6, 11.71]
+        scale: [1.2, 1.2, 1.2]
+      mesh_renderer:
+        mesh: procedural:sphere
+        material: assets/materials/bug.yaml
+      rigid_body:
+        body_type: dynamic
+        mass: 1.0
+      collider:
+        shape: sphere
+        radius: 0.6
+        restitution: 0.1
+        friction: 0.8
+      health:
+        max: 1
+      script:
+        source: logic/bug.lua
+  - id: bug_2_7
+    tags: [bug, wave_2]
+    components:
+      transform:
+        position: [-27.00, 0.6, 0.00]
+        scale: [1.2, 1.2, 1.2]
+      mesh_renderer:
+        mesh: procedural:sphere
+        material: assets/materials/bug.yaml
+      rigid_body:
+        body_type: dynamic
+        mass: 1.0
+      collider:
+        shape: sphere
+        radius: 0.6
+        restitution: 0.1
+        friction: 0.8
+      health:
+        max: 1
+      script:
+        source: logic/bug.lua
+  - id: bug_2_8
+    tags: [bug, wave_2, big]
+    components:
+      transform:
+        position: [-24.33, 1.0, -11.71]
+        scale: [2.0, 2.0, 2.0]
+      mesh_renderer:
+        mesh: procedural:sphere
+        material: assets/materials/bug_big.yaml
+      rigid_body:
+        body_type: dynamic
+        mass: 3.0
+      collider:
+        shape: sphere
+        radius: 1.0
+        restitution: 0.1
+        friction: 0.8
+      health:
+        max: 3
+      script:
+        source: logic/bug.lua
+  - id: bug_2_9
+    tags: [bug, wave_2]
+    components:
+      transform:
+        position: [-16.83, 0.6, -21.11]
+        scale: [1.2, 1.2, 1.2]
+      mesh_renderer:
+        mesh: procedural:sphere
+        material: assets/materials/bug.yaml
+      rigid_body:
+        body_type: dynamic
+        mass: 1.0
+      collider:
+        shape: sphere
+        radius: 0.6
+        restitution: 0.1
+        friction: 0.8
+      health:
+        max: 1
+      script:
+        source: logic/bug.lua
+  - id: bug_2_10
+    tags: [bug, wave_2]
+    components:
+      transform:
+        position: [-6.01, 0.6, -26.32]
+        scale: [1.2, 1.2, 1.2]
+      mesh_renderer:
+        mesh: procedural:sphere
+        material: assets/materials/bug.yaml
+      rigid_body:
+        body_type: dynamic
+        mass: 1.0
+      collider:
+        shape: sphere
+        radius: 0.6
+        restitution: 0.1
+        friction: 0.8
+      health:
+        max: 1
+      script:
+        source: logic/bug.lua
+  - id: bug_2_11
+    tags: [bug, wave_2]
+    components:
+      transform:
+        position: [6.01, 0.6, -26.32]
+        scale: [1.2, 1.2, 1.2]
+      mesh_renderer:
+        mesh: procedural:sphere
+        material: assets/materials/bug.yaml
+      rigid_body:
+        body_type: dynamic
+        mass: 1.0
+      collider:
+        shape: sphere
+        radius: 0.6
+        restitution: 0.1
+        friction: 0.8
+      health:
+        max: 1
+      script:
+        source: logic/bug.lua
+  - id: bug_2_12
+    tags: [bug, wave_2]
+    components:
+      transform:
+        position: [16.83, 0.6, -21.11]
+        scale: [1.2, 1.2, 1.2]
+      mesh_renderer:
+        mesh: procedural:sphere
+        material: assets/materials/bug.yaml
+      rigid_body:
+        body_type: dynamic
+        mass: 1.0
+      collider:
+        shape: sphere
+        radius: 0.6
+        restitution: 0.1
+        friction: 0.8
+      health:
+        max: 1
+      script:
+        source: logic/bug.lua
+  - id: bug_2_13
+    tags: [bug, wave_2]
+    components:
+      transform:
+        position: [24.33, 0.6, -11.71]
+        scale: [1.2, 1.2, 1.2]
+      mesh_renderer:
+        mesh: procedural:sphere
+        material: assets/materials/bug.yaml
+      rigid_body:
+        body_type: dynamic
+        mass: 1.0
+      collider:
+        shape: sphere
+        radius: 0.6
+        restitution: 0.1
+        friction: 0.8
+      health:
+        max: 1
+      script:
+        source: logic/bug.lua
+  - id: bug_2_14
+    tags: [bug, wave_2]
+    components:
+      transform:
+        position: [27.00, 0.6, -0.00]
+        scale: [1.2, 1.2, 1.2]
+      mesh_renderer:
+        mesh: procedural:sphere
+        material: assets/materials/bug.yaml
+      rigid_body:
+        body_type: dynamic
+        mass: 1.0
+      collider:
+        shape: sphere
+        radius: 0.6
+        restitution: 0.1
+        friction: 0.8
+      health:
+        max: 1
+      script:
+        source: logic/bug.lua
+  - id: bug_3_1
+    tags: [bug, wave_3, big]
+    components:
+      transform:
+        position: [26.73, 1.0, 13.62]
+        scale: [2.0, 2.0, 2.0]
+      mesh_renderer:
+        mesh: procedural:sphere
+        material: assets/materials/bug_big.yaml
+      rigid_body:
+        body_type: dynamic
+        mass: 3.0
+      collider:
+        shape: sphere
+        radius: 1.0
+        restitution: 0.1
+        friction: 0.8
+      health:
+        max: 3
+      script:
+        source: logic/bug.lua
+  - id: bug_3_2
+    tags: [bug, wave_3]
+    components:
+      transform:
+        position: [21.21, 0.6, 21.21]
+        scale: [1.2, 1.2, 1.2]
+      mesh_renderer:
+        mesh: procedural:sphere
+        material: assets/materials/bug.yaml
+      rigid_body:
+        body_type: dynamic
+        mass: 1.0
+      collider:
+        shape: sphere
+        radius: 0.6
+        restitution: 0.1
+        friction: 0.8
+      health:
+        max: 1
+      script:
+        source: logic/bug.lua
+  - id: bug_3_3
+    tags: [bug, wave_3]
+    components:
+      transform:
+        position: [13.62, 0.6, 26.73]
+        scale: [1.2, 1.2, 1.2]
+      mesh_renderer:
+        mesh: procedural:sphere
+        material: assets/materials/bug.yaml
+      rigid_body:
+        body_type: dynamic
+        mass: 1.0
+      collider:
+        shape: sphere
+        radius: 0.6
+        restitution: 0.1
+        friction: 0.8
+      health:
+        max: 1
+      script:
+        source: logic/bug.lua
+  - id: bug_3_4
+    tags: [bug, wave_3]
+    components:
+      transform:
+        position: [4.69, 0.6, 29.63]
+        scale: [1.2, 1.2, 1.2]
+      mesh_renderer:
+        mesh: procedural:sphere
+        material: assets/materials/bug.yaml
+      rigid_body:
+        body_type: dynamic
+        mass: 1.0
+      collider:
+        shape: sphere
+        radius: 0.6
+        restitution: 0.1
+        friction: 0.8
+      health:
+        max: 1
+      script:
+        source: logic/bug.lua
+  - id: bug_3_5
+    tags: [bug, wave_3]
+    components:
+      transform:
+        position: [-4.69, 0.6, 29.63]
+        scale: [1.2, 1.2, 1.2]
+      mesh_renderer:
+        mesh: procedural:sphere
+        material: assets/materials/bug.yaml
+      rigid_body:
+        body_type: dynamic
+        mass: 1.0
+      collider:
+        shape: sphere
+        radius: 0.6
+        restitution: 0.1
+        friction: 0.8
+      health:
+        max: 1
+      script:
+        source: logic/bug.lua
+  - id: bug_3_6
+    tags: [bug, wave_3, big]
+    components:
+      transform:
+        position: [-13.62, 1.0, 26.73]
+        scale: [2.0, 2.0, 2.0]
+      mesh_renderer:
+        mesh: procedural:sphere
+        material: assets/materials/bug_big.yaml
+      rigid_body:
+        body_type: dynamic
+        mass: 3.0
+      collider:
+        shape: sphere
+        radius: 1.0
+        restitution: 0.1
+        friction: 0.8
+      health:
+        max: 3
+      script:
+        source: logic/bug.lua
+  - id: bug_3_7
+    tags: [bug, wave_3]
+    components:
+      transform:
+        position: [-21.21, 0.6, 21.21]
+        scale: [1.2, 1.2, 1.2]
+      mesh_renderer:
+        mesh: procedural:sphere
+        material: assets/materials/bug.yaml
+      rigid_body:
+        body_type: dynamic
+        mass: 1.0
+      collider:
+        shape: sphere
+        radius: 0.6
+        restitution: 0.1
+        friction: 0.8
+      health:
+        max: 1
+      script:
+        source: logic/bug.lua
+  - id: bug_3_8
+    tags: [bug, wave_3]
+    components:
+      transform:
+        position: [-26.73, 0.6, 13.62]
+        scale: [1.2, 1.2, 1.2]
+      mesh_renderer:
+        mesh: procedural:sphere
+        material: assets/materials/bug.yaml
+      rigid_body:
+        body_type: dynamic
+        mass: 1.0
+      collider:
+        shape: sphere
+        radius: 0.6
+        restitution: 0.1
+        friction: 0.8
+      health:
+        max: 1
+      script:
+        source: logic/bug.lua
+  - id: bug_3_9
+    tags: [bug, wave_3]
+    components:
+      transform:
+        position: [-29.63, 0.6, 4.69]
+        scale: [1.2, 1.2, 1.2]
+      mesh_renderer:
+        mesh: procedural:sphere
+        material: assets/materials/bug.yaml
+      rigid_body:
+        body_type: dynamic
+        mass: 1.0
+      collider:
+        shape: sphere
+        radius: 0.6
+        restitution: 0.1
+        friction: 0.8
+      health:
+        max: 1
+      script:
+        source: logic/bug.lua
+  - id: bug_3_10
+    tags: [bug, wave_3]
+    components:
+      transform:
+        position: [-29.63, 0.6, -4.69]
+        scale: [1.2, 1.2, 1.2]
+      mesh_renderer:
+        mesh: procedural:sphere
+        material: assets/materials/bug.yaml
+      rigid_body:
+        body_type: dynamic
+        mass: 1.0
+      collider:
+        shape: sphere
+        radius: 0.6
+        restitution: 0.1
+        friction: 0.8
+      health:
+        max: 1
+      script:
+        source: logic/bug.lua
+  - id: bug_3_11
+    tags: [bug, wave_3, big]
+    components:
+      transform:
+        position: [-26.73, 1.0, -13.62]
+        scale: [2.0, 2.0, 2.0]
+      mesh_renderer:
+        mesh: procedural:sphere
+        material: assets/materials/bug_big.yaml
+      rigid_body:
+        body_type: dynamic
+        mass: 3.0
+      collider:
+        shape: sphere
+        radius: 1.0
+        restitution: 0.1
+        friction: 0.8
+      health:
+        max: 3
+      script:
+        source: logic/bug.lua
+  - id: bug_3_12
+    tags: [bug, wave_3]
+    components:
+      transform:
+        position: [-21.21, 0.6, -21.21]
+        scale: [1.2, 1.2, 1.2]
+      mesh_renderer:
+        mesh: procedural:sphere
+        material: assets/materials/bug.yaml
+      rigid_body:
+        body_type: dynamic
+        mass: 1.0
+      collider:
+        shape: sphere
+        radius: 0.6
+        restitution: 0.1
+        friction: 0.8
+      health:
+        max: 1
+      script:
+        source: logic/bug.lua
+  - id: bug_3_13
+    tags: [bug, wave_3]
+    components:
+      transform:
+        position: [-13.62, 0.6, -26.73]
+        scale: [1.2, 1.2, 1.2]
+      mesh_renderer:
+        mesh: procedural:sphere
+        material: assets/materials/bug.yaml
+      rigid_body:
+        body_type: dynamic
+        mass: 1.0
+      collider:
+        shape: sphere
+        radius: 0.6
+        restitution: 0.1
+        friction: 0.8
+      health:
+        max: 1
+      script:
+        source: logic/bug.lua
+  - id: bug_3_14
+    tags: [bug, wave_3]
+    components:
+      transform:
+        position: [-4.69, 0.6, -29.63]
+        scale: [1.2, 1.2, 1.2]
+      mesh_renderer:
+        mesh: procedural:sphere
+        material: assets/materials/bug.yaml
+      rigid_body:
+        body_type: dynamic
+        mass: 1.0
+      collider:
+        shape: sphere
+        radius: 0.6
+        restitution: 0.1
+        friction: 0.8
+      health:
+        max: 1
+      script:
+        source: logic/bug.lua
+  - id: bug_3_15
+    tags: [bug, wave_3]
+    components:
+      transform:
+        position: [4.69, 0.6, -29.63]
+        scale: [1.2, 1.2, 1.2]
+      mesh_renderer:
+        mesh: procedural:sphere
+        material: assets/materials/bug.yaml
+      rigid_body:
+        body_type: dynamic
+        mass: 1.0
+      collider:
+        shape: sphere
+        radius: 0.6
+        restitution: 0.1
+        friction: 0.8
+      health:
+        max: 1
+      script:
+        source: logic/bug.lua
+  - id: bug_3_16
+    tags: [bug, wave_3, big]
+    components:
+      transform:
+        position: [13.62, 1.0, -26.73]
+        scale: [2.0, 2.0, 2.0]
+      mesh_renderer:
+        mesh: procedural:sphere
+        material: assets/materials/bug_big.yaml
+      rigid_body:
+        body_type: dynamic
+        mass: 3.0
+      collider:
+        shape: sphere
+        radius: 1.0
+        restitution: 0.1
+        friction: 0.8
+      health:
+        max: 3
+      script:
+        source: logic/bug.lua
+  - id: bug_3_17
+    tags: [bug, wave_3]
+    components:
+      transform:
+        position: [21.21, 0.6, -21.21]
+        scale: [1.2, 1.2, 1.2]
+      mesh_renderer:
+        mesh: procedural:sphere
+        material: assets/materials/bug.yaml
+      rigid_body:
+        body_type: dynamic
+        mass: 1.0
+      collider:
+        shape: sphere
+        radius: 0.6
+        restitution: 0.1
+        friction: 0.8
+      health:
+        max: 1
+      script:
+        source: logic/bug.lua
+  - id: bug_3_18
+    tags: [bug, wave_3]
+    components:
+      transform:
+        position: [26.73, 0.6, -13.62]
+        scale: [1.2, 1.2, 1.2]
+      mesh_renderer:
+        mesh: procedural:sphere
+        material: assets/materials/bug.yaml
+      rigid_body:
+        body_type: dynamic
+        mass: 1.0
+      collider:
+        shape: sphere
+        radius: 0.6
+        restitution: 0.1
+        friction: 0.8
+      health:
+        max: 1
+      script:
+        source: logic/bug.lua
+  - id: bug_3_19
+    tags: [bug, wave_3]
+    components:
+      transform:
+        position: [29.63, 0.6, -4.69]
+        scale: [1.2, 1.2, 1.2]
+      mesh_renderer:
+        mesh: procedural:sphere
+        material: assets/materials/bug.yaml
+      rigid_body:
+        body_type: dynamic
+        mass: 1.0
+      collider:
+        shape: sphere
+        radius: 0.6
+        restitution: 0.1
+        friction: 0.8
+      health:
+        max: 1
+      script:
+        source: logic/bug.lua
+  - id: bug_3_20
+    tags: [bug, wave_3]
+    components:
+      transform:
+        position: [29.63, 0.6, 4.69]
+        scale: [1.2, 1.2, 1.2]
+      mesh_renderer:
+        mesh: procedural:sphere
+        material: assets/materials/bug.yaml
+      rigid_body:
+        body_type: dynamic
+        mass: 1.0
+      collider:
+        shape: sphere
+        radius: 0.6
+        restitution: 0.1
+        friction: 0.8
+      health:
+        max: 1
+      script:
+        source: logic/bug.lua

@@ -1,0 +1,108 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Pill Bug Siege — nAIVE Engine</title>
+<meta name="description" content="Pill Bug Siege: a sunflower-turret game built with the nAIVE engine in one agent session, with its tests, benchmark and the engine bugs it found.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;700&family=Inter:wght@300;400;500;600;700;800;900&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/css/style.css">
+</head>
+<body>
+
+<nav>
+  <div class="container">
+    <a href="/" class="logo"><span>n</span>AIVE</a>
+    <button class="menu-toggle" onclick="document.querySelector('.nav-links').classList.toggle('open')">☰</button>
+    <div class="nav-links">
+      <a href="/">Home</a>
+          <a href="/whitepaper.html">Whitepaper</a>
+          <a href="/#install">Install</a>
+          <a href="/architecture.html">Architecture</a>
+          <a href="/demos.html">Demos</a>
+          <a href="/games.html" class="active">Games</a>
+      <a href="https://github.com/poro/nAIVE" target="_blank" class="gh-btn">
+        <svg viewBox="0 0 24 24" fill="currentColor" width="18" height="18"><path d="M12 0C5.37 0 0 5.37 0 12c0 5.31 3.435 9.795 8.205 11.385.6.105.825-.255.825-.57 0-.285-.015-1.23-.015-2.235-3.015.555-3.795-.735-4.035-1.41-.135-.345-.72-1.41-1.23-1.695-.42-.225-1.02-.78-.015-.795.945-.015 1.62.87 1.845 1.23 1.08 1.815 2.805 1.305 3.495.99.105-.78.42-1.305.765-1.605-2.67-.3-5.46-1.335-5.46-5.925 0-1.305.465-2.385 1.23-3.225-.12-.3-.54-1.53.12-3.18 0 0 1.005-.315 3.3 1.23.96-.27 1.98-.405 3-.405s2.04.135 3 .405c2.295-1.56 3.3-1.23 3.3-1.23.66 1.65.24 2.88.12 3.18.765.84 1.23 1.905 1.23 3.225 0 4.605-2.805 5.625-5.475 5.925.435.375.81 1.095.81 2.22 0 1.605-.015 2.895-.015 3.3 0 .315.225.69.825.57A12.02 12.02 0 0024 12c0-6.63-5.37-12-12-12z"/></svg>
+        GitHub
+      </a>
+    </div>
+  </div>
+</nav>
+
+<div class="doc-page">
+  <div class="container container-narrow">
+    <div class="doc-header">
+      <h1>Pill Bug Siege</h1>
+      <div class="doc-meta"><span>Game 3 &middot; Nov 28, 2026</span><span>A projectile game built in one session</span></div>
+    </div>
+    <div class="doc-content game-post">
+<p class="pitch">You are a sunflower planted in the middle of a garden. Three waves of pill bugs roll in from the edges toward your seedlings. Turn and spit seeds at them before they reach the bed.</p>
+<div class="facts"><span>Game 3 of 10</span><span>Projectiles, health &amp; damage</span><span>~12 min</span><span>nAIVE 0.1.26</span></div>
+
+<figure><img src="/media/games/pill-bug-siege/wave-3.jpg" alt="Top-down view of a garden: a yellow sunflower on a round soil bed fires a line of seeds at grey-blue pill bugs rolling in from all sides" width="1280" height="720"><figcaption>Wave 3, four seconds in, during a bot's winning run. Every seed is an engine projectile.</figcaption></figure>
+
+<h2>How to play</h2>
+<ul>
+<li>Aim with the <strong>mouse</strong> (the sunflower turns to the point under the cursor) or with <strong>A / D</strong>.</li>
+<li>Hold the <strong>left button</strong> or <strong>Space</strong> to fire seeds.</li>
+<li>Small bugs fall to one seed, the big dark ones to three. A bug that reaches the bed eats seedlings: 2 for a small one, 4 for a big one, out of 30.</li>
+<li>Stop all three waves (8, 14 and 20 bugs) to win. <strong>R</strong> replants.</li>
+</ul>
+<pre><code>cd nAIVE/games/pill-bug-siege
+naive run
+naive test     # 6 headless tests</code></pre>
+
+<h2>How it was built</h2>
+<p>About 12 minutes from creating the project at 11:13 PM to the pull request (Arizona time), most of the rest of the time spent letting a bot play it. The garden and four test scenes are written by <code>tools/gen_garden.py</code>; the rules are four Lua scripts.</p>
+<table>
+<tr><th>Feature</th><th>Where</th></tr>
+<tr><td><code>entity.spawn_projectile</code></td><td>Every seed: it flies straight at 24&nbsp;m/s, damages what it hits, ignores its owner (the bed) and expires after 1.6&nbsp;s</td></tr>
+<tr><td><code>health</code>, <code>on_damage</code>, <code>on_death</code></td><td>42 bugs flash when hit and are counted when they die; the bed's health is the seedlings</td></tr>
+<tr><td><code>collision_damage</code></td><td>Static thorns in the test scenes kill bugs without projectiles</td></tr>
+<tr><td>Dynamic sphere bodies, <code>physics.get_velocity</code>/<code>set_velocity</code></td><td>Bugs roll toward the bed under gravity</td></tr>
+<tr><td><code>on_collision</code>, <code>entity.damage</code></td><td>A bug that reaches the bed is removed and the bed takes its damage</td></tr>
+<tr><td><code>camera.screen_to_ray</code></td><td>Mouse aim: the point on the ground under the cursor</td></tr>
+<tr><td>Tags, <code>find_by_tag</code>, <code>has_tag</code></td><td>Waves (<code>wave_1</code>&hellip;<code>wave_3</code>) and big bugs</td></tr>
+</table>
+<p>The game was balanced by a bot playing it over the command socket: every frame it read the nearest rolling bug with <code>run_lua</code>, held A or D to turn toward it and held Space. With the first numbers (two seeds per small bug, faster bugs, a 20-health bed) the bot lost in wave 2; after the changes it wins with a few bugs getting through.</p>
+
+<h2>Tests</h2>
+<p>Six headless tests pass. The headless runner can't spawn projectiles and the test VM can't damage entities, so in tests the bugs die on static thorns that carry <code>collision_damage</code>. The tests check: three waves of 8, 14 and 20 bugs and a 2-second countdown; a wave-3 bug stays on the rim during wave 1; a bug that reaches the bed is removed without counting as a kill; a thorn kill ends a one-bug siege; a big bug finishes a weak bed; clearing a wave starts the next after a rest.</p>
+
+<h2>Measured</h2>
+<table>
+<tr><th>What</th><th>Result</th></tr>
+<tr><td><code>benchmark</code>, 600 frames offscreen, 2560&times;1440, Apple M4 Max</td><td>998, 1,046 and 1,054 fps in three runs (0.95&ndash;1.0 ms per frame), with wave 1 rolling in: 42 dynamic bodies</td></tr>
+<tr><td>Bot, final balance (three runs)</td><td>Won all three: 36, 37 and 35 of 42 bugs stopped, bed at 18, 20 and 16 of 30; 147, 166 and 157 seeds, 48, 49 and 47 hits</td></tr>
+<tr><td>Bot, first balance</td><td>Lost in wave 2 with 8 kills</td></tr>
+<tr><td><code>naive test</code></td><td>6 passed, 0 failed</td></tr>
+</table>
+
+<figure><img src="/media/games/pill-bug-siege/saved.jpg" alt="The win screen: Garden saved! 37 bugs stopped, with the seedling bar about two-thirds full" width="1280" height="720"><figcaption>The end of a winning bot run.</figcaption></figure>
+
+<h2>What broke, and what's missing</h2>
+<ul>
+<li><strong>Bugs can't carry <code>collision_damage</code>.</strong> It hurts anything with health and <code>destroy_on_hit</code> removes the damager on any such hit, so two bugs bumping into each other would both take damage and one would vanish. The bed's own <code>on_collision</code> handles bug damage instead.</li>
+<li><strong>Projectiles can't be tested headless</strong>: the runner drops spawns and the test VM has no <code>entity</code>, <code>physics</code> or <code>events</code> table.</li>
+<li><strong><code>get_game_value</code> returns <code>true</code> for a table</strong>, so per-wave counts are mirrored into plain numbers for the tests.</li>
+<li><strong>Screenshots can show a stale HUD.</strong> <code>capture_frame</code> with <code>include_ui</code> draws the HUD from the last frame shown in the window; while the window isn't being presented the scene is current but the HUD isn't. Running one <code>benchmark</code> frame before each capture refreshes it, and that is how the screenshots here were taken.</li>
+<li>The engine window stalled again while not visible (socket commands timed out for about a minute after launch).</li>
+<li>Particles are still not drawn, so bugs die without a burst.</li>
+</ul>
+<p>The dev.log is filed as <a href="https://github.com/poro/nAIVE/issues/88">issue #88</a>.</p>
+<p><a href="/games.html">&larr; All games</a></p>
+
+    </div>
+  </div>
+</div>
+
+<footer>
+  <div class="container">
+    <p>nAIVE — AI-Native Interactive Visual Engine · Created by <a href="https://markollila.com" target="_blank">Mark Ollila</a> · <a href="https://github.com/poro/nAIVE" target="_blank">GitHub</a></p>
+  </div>
+</footer>
+
+</body>
+</html>

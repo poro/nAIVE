@@ -1,0 +1,22 @@
+events:
+  siege.wave_started:
+    description: "A wave of pill bugs started rolling in"
+    fields: [wave]
+  siege.wave_cleared:
+    description: "Every bug in a wave was stopped"
+    fields: [wave]
+  siege.shot:
+    description: "The sunflower fired a seed"
+    fields: []
+  siege.bug_died:
+    description: "A pill bug ran out of health"
+    fields: [bug]
+  siege.bed_hit:
+    description: "A pill bug reached the seedling bed"
+    fields: [bug]
+  siege.won:
+    description: "All three waves were stopped"
+    fields: [kills]
+  siege.lost:
+    description: "The seedling bed was eaten"
+    fields: [wave]

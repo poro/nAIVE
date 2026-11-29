@@ -1,0 +1,12 @@
+actions:
+  aim_left:
+    - A
+    - ArrowLeft
+  aim_right:
+    - D
+    - ArrowRight
+  fire:
+    - Space
+    - Left
+  restart:
+    - R
