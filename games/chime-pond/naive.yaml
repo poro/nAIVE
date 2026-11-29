@@ -1,0 +1,17 @@
+name: "Chime Pond"
+version: "0.1.0"
+engine: "naive-runtime"
+default_scene: "scenes/level_1.yaml"
+default_pipeline: "pipelines/render.yaml"
+
+test:
+  directory: "tests"
+
+build:
+  targets:
+    - "macos"
+    - "linux"
+
+dev_log:
+  enabled: true
+  submit_on_complete: true

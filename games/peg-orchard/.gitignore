@@ -6,3 +6,6 @@ dist/
 *.swo
 *~
 captures/
+# Written by the engine on every run (audio_gen::generate_default_sounds)
+assets/audio/collision.wav
+assets/audio/cosmic_ambient.wav

@@ -1,0 +1,674 @@
+name: "Chime Pond 2"
+settings:
+  ambient_light: [0.10, 0.10, 0.14]
+  gravity: [0, -9.81, 0]
+  sky:
+    zenith: [0.05, 0.08, 0.20]
+    horizon: [0.55, 0.45, 0.60]
+    ground: [0.05, 0.06, 0.08]
+    intensity: 0.6
+
+entities:
+  - id: pond
+    tags: [level_2, levels_3, strikes_3]
+    components:
+      transform:
+        position: [0, 0, 0]
+      script:
+        source: logic/pond.lua
+  - id: main_camera
+    components:
+      transform:
+        position: [0, 17.5, 13.5]
+        rotation: [-52, 0, 0]
+      camera:
+        fov: 55
+        near: 0.1
+        far: 200
+        role: main
+  - id: moon
+    components:
+      transform:
+        position: [0, 0, 0]
+      directional_light:
+        direction: [-0.3, -1.0, -0.5]
+        color: [0.75, 0.8, 1.0]
+        intensity: 1.2
+        shadow_extent: 16
+  - id: water
+    components:
+      transform:
+        position: [0, -0.15, 0]
+        scale: [60, 0.3, 60]
+      mesh_renderer:
+        mesh: procedural:cube
+        material: assets/materials/water.yaml
+  - id: selector
+    components:
+      transform:
+        position: [0, 0.75, 0]
+        scale: [2.4, 2.4, 2.4]
+      mesh_renderer:
+        mesh: procedural:torus
+        material: assets/materials/selector.yaml
+        cast_shadows: false
+  - id: stone_0_1
+    tags: [stone, size_1, row_0, col_1]
+    components:
+      transform:
+        position: [-4.80, 0.15, -7.20]
+        scale: [1.10, 0.50, 1.10]
+      mesh_renderer:
+        mesh: procedural:cylinder
+        material: assets/materials/stone_1.yaml
+      rigid_body:
+        body_type: static
+      collider:
+        shape: box
+        half_extents: [0.55, 0.3, 0.55]
+      point_light:
+        color: [1.0, 0.85, 0.5]
+        intensity: 0
+        range: 5
+      script:
+        source: logic/stone.lua
+  - id: stone_0_2
+    tags: [stone, size_1, row_0, col_2]
+    components:
+      transform:
+        position: [-2.40, 0.15, -7.20]
+        scale: [1.10, 0.50, 1.10]
+      mesh_renderer:
+        mesh: procedural:cylinder
+        material: assets/materials/stone_1.yaml
+      rigid_body:
+        body_type: static
+      collider:
+        shape: box
+        half_extents: [0.55, 0.3, 0.55]
+      point_light:
+        color: [1.0, 0.85, 0.5]
+        intensity: 0
+        range: 5
+      script:
+        source: logic/stone.lua
+  - id: stone_0_3
+    tags: [stone, size_1, row_0, col_3, gold]
+    components:
+      transform:
+        position: [0.00, 0.15, -7.20]
+        scale: [1.10, 0.50, 1.10]
+      mesh_renderer:
+        mesh: procedural:cylinder
+        material: assets/materials/gold.yaml
+      rigid_body:
+        body_type: static
+      collider:
+        shape: box
+        half_extents: [0.55, 0.3, 0.55]
+      point_light:
+        color: [1.0, 0.85, 0.5]
+        intensity: 0
+        range: 5
+      script:
+        source: logic/stone.lua
+  - id: stone_0_5
+    tags: [stone, size_2, row_0, col_5]
+    components:
+      transform:
+        position: [4.80, 0.15, -7.20]
+        scale: [1.60, 0.65, 1.60]
+      mesh_renderer:
+        mesh: procedural:cylinder
+        material: assets/materials/stone_2.yaml
+      rigid_body:
+        body_type: static
+      collider:
+        shape: box
+        half_extents: [0.80, 0.3, 0.80]
+      point_light:
+        color: [1.0, 0.85, 0.5]
+        intensity: 0
+        range: 5
+      script:
+        source: logic/stone.lua
+  - id: stone_1_0
+    tags: [stone, size_2, row_1, col_0]
+    components:
+      transform:
+        position: [-7.20, 0.15, -4.80]
+        scale: [1.60, 0.65, 1.60]
+      mesh_renderer:
+        mesh: procedural:cylinder
+        material: assets/materials/stone_2.yaml
+      rigid_body:
+        body_type: static
+      collider:
+        shape: box
+        half_extents: [0.80, 0.3, 0.80]
+      point_light:
+        color: [1.0, 0.85, 0.5]
+        intensity: 0
+        range: 5
+      script:
+        source: logic/stone.lua
+  - id: stone_1_1
+    tags: [stone, size_1, row_1, col_1]
+    components:
+      transform:
+        position: [-4.80, 0.15, -4.80]
+        scale: [1.10, 0.50, 1.10]
+      mesh_renderer:
+        mesh: procedural:cylinder
+        material: assets/materials/stone_1.yaml
+      rigid_body:
+        body_type: static
+      collider:
+        shape: box
+        half_extents: [0.55, 0.3, 0.55]
+      point_light:
+        color: [1.0, 0.85, 0.5]
+        intensity: 0
+        range: 5
+      script:
+        source: logic/stone.lua
+  - id: stone_1_2
+    tags: [stone, size_2, row_1, col_2]
+    components:
+      transform:
+        position: [-2.40, 0.15, -4.80]
+        scale: [1.60, 0.65, 1.60]
+      mesh_renderer:
+        mesh: procedural:cylinder
+        material: assets/materials/stone_2.yaml
+      rigid_body:
+        body_type: static
+      collider:
+        shape: box
+        half_extents: [0.80, 0.3, 0.80]
+      point_light:
+        color: [1.0, 0.85, 0.5]
+        intensity: 0
+        range: 5
+      script:
+        source: logic/stone.lua
+  - id: stone_1_3
+    tags: [stone, size_1, row_1, col_3]
+    components:
+      transform:
+        position: [0.00, 0.15, -4.80]
+        scale: [1.10, 0.50, 1.10]
+      mesh_renderer:
+        mesh: procedural:cylinder
+        material: assets/materials/stone_1.yaml
+      rigid_body:
+        body_type: static
+      collider:
+        shape: box
+        half_extents: [0.55, 0.3, 0.55]
+      point_light:
+        color: [1.0, 0.85, 0.5]
+        intensity: 0
+        range: 5
+      script:
+        source: logic/stone.lua
+  - id: stone_1_4
+    tags: [stone, size_1, row_1, col_4]
+    components:
+      transform:
+        position: [2.40, 0.15, -4.80]
+        scale: [1.10, 0.50, 1.10]
+      mesh_renderer:
+        mesh: procedural:cylinder
+        material: assets/materials/stone_1.yaml
+      rigid_body:
+        body_type: static
+      collider:
+        shape: box
+        half_extents: [0.55, 0.3, 0.55]
+      point_light:
+        color: [1.0, 0.85, 0.5]
+        intensity: 0
+        range: 5
+      script:
+        source: logic/stone.lua
+  - id: stone_1_5
+    tags: [stone, size_1, row_1, col_5]
+    components:
+      transform:
+        position: [4.80, 0.15, -4.80]
+        scale: [1.10, 0.50, 1.10]
+      mesh_renderer:
+        mesh: procedural:cylinder
+        material: assets/materials/stone_1.yaml
+      rigid_body:
+        body_type: static
+      collider:
+        shape: box
+        half_extents: [0.55, 0.3, 0.55]
+      point_light:
+        color: [1.0, 0.85, 0.5]
+        intensity: 0
+        range: 5
+      script:
+        source: logic/stone.lua
+  - id: stone_2_0
+    tags: [stone, size_2, row_2, col_0]
+    components:
+      transform:
+        position: [-7.20, 0.15, -2.40]
+        scale: [1.60, 0.65, 1.60]
+      mesh_renderer:
+        mesh: procedural:cylinder
+        material: assets/materials/stone_2.yaml
+      rigid_body:
+        body_type: static
+      collider:
+        shape: box
+        half_extents: [0.80, 0.3, 0.80]
+      point_light:
+        color: [1.0, 0.85, 0.5]
+        intensity: 0
+        range: 5
+      script:
+        source: logic/stone.lua
+  - id: stone_2_1
+    tags: [stone, size_2, row_2, col_1]
+    components:
+      transform:
+        position: [-4.80, 0.15, -2.40]
+        scale: [1.60, 0.65, 1.60]
+      mesh_renderer:
+        mesh: procedural:cylinder
+        material: assets/materials/stone_2.yaml
+      rigid_body:
+        body_type: static
+      collider:
+        shape: box
+        half_extents: [0.80, 0.3, 0.80]
+      point_light:
+        color: [1.0, 0.85, 0.5]
+        intensity: 0
+        range: 5
+      script:
+        source: logic/stone.lua
+  - id: stone_2_3
+    tags: [stone, size_3, row_2, col_3, gold]
+    components:
+      transform:
+        position: [0.00, 0.15, -2.40]
+        scale: [2.10, 0.80, 2.10]
+      mesh_renderer:
+        mesh: procedural:cylinder
+        material: assets/materials/gold.yaml
+      rigid_body:
+        body_type: static
+      collider:
+        shape: box
+        half_extents: [1.05, 0.3, 1.05]
+      point_light:
+        color: [1.0, 0.85, 0.5]
+        intensity: 0
+        range: 5
+      script:
+        source: logic/stone.lua
+  - id: stone_3_2
+    tags: [stone, size_2, row_3, col_2]
+    components:
+      transform:
+        position: [-2.40, 0.15, 0.00]
+        scale: [1.60, 0.65, 1.60]
+      mesh_renderer:
+        mesh: procedural:cylinder
+        material: assets/materials/stone_2.yaml
+      rigid_body:
+        body_type: static
+      collider:
+        shape: box
+        half_extents: [0.80, 0.3, 0.80]
+      point_light:
+        color: [1.0, 0.85, 0.5]
+        intensity: 0
+        range: 5
+      script:
+        source: logic/stone.lua
+  - id: stone_3_3
+    tags: [stone, size_2, row_3, col_3]
+    components:
+      transform:
+        position: [0.00, 0.15, 0.00]
+        scale: [1.60, 0.65, 1.60]
+      mesh_renderer:
+        mesh: procedural:cylinder
+        material: assets/materials/stone_2.yaml
+      rigid_body:
+        body_type: static
+      collider:
+        shape: box
+        half_extents: [0.80, 0.3, 0.80]
+      point_light:
+        color: [1.0, 0.85, 0.5]
+        intensity: 0
+        range: 5
+      script:
+        source: logic/stone.lua
+  - id: stone_3_4
+    tags: [stone, size_2, row_3, col_4, gold]
+    components:
+      transform:
+        position: [2.40, 0.15, 0.00]
+        scale: [1.60, 0.65, 1.60]
+      mesh_renderer:
+        mesh: procedural:cylinder
+        material: assets/materials/gold.yaml
+      rigid_body:
+        body_type: static
+      collider:
+        shape: box
+        half_extents: [0.80, 0.3, 0.80]
+      point_light:
+        color: [1.0, 0.85, 0.5]
+        intensity: 0
+        range: 5
+      script:
+        source: logic/stone.lua
+  - id: stone_3_5
+    tags: [stone, size_2, row_3, col_5]
+    components:
+      transform:
+        position: [4.80, 0.15, 0.00]
+        scale: [1.60, 0.65, 1.60]
+      mesh_renderer:
+        mesh: procedural:cylinder
+        material: assets/materials/stone_2.yaml
+      rigid_body:
+        body_type: static
+      collider:
+        shape: box
+        half_extents: [0.80, 0.3, 0.80]
+      point_light:
+        color: [1.0, 0.85, 0.5]
+        intensity: 0
+        range: 5
+      script:
+        source: logic/stone.lua
+  - id: stone_3_6
+    tags: [stone, size_1, row_3, col_6]
+    components:
+      transform:
+        position: [7.20, 0.15, 0.00]
+        scale: [1.10, 0.50, 1.10]
+      mesh_renderer:
+        mesh: procedural:cylinder
+        material: assets/materials/stone_1.yaml
+      rigid_body:
+        body_type: static
+      collider:
+        shape: box
+        half_extents: [0.55, 0.3, 0.55]
+      point_light:
+        color: [1.0, 0.85, 0.5]
+        intensity: 0
+        range: 5
+      script:
+        source: logic/stone.lua
+  - id: stone_4_2
+    tags: [stone, size_2, row_4, col_2]
+    components:
+      transform:
+        position: [-2.40, 0.15, 2.40]
+        scale: [1.60, 0.65, 1.60]
+      mesh_renderer:
+        mesh: procedural:cylinder
+        material: assets/materials/stone_2.yaml
+      rigid_body:
+        body_type: static
+      collider:
+        shape: box
+        half_extents: [0.80, 0.3, 0.80]
+      point_light:
+        color: [1.0, 0.85, 0.5]
+        intensity: 0
+        range: 5
+      script:
+        source: logic/stone.lua
+  - id: stone_4_5
+    tags: [stone, size_2, row_4, col_5, gold]
+    components:
+      transform:
+        position: [4.80, 0.15, 2.40]
+        scale: [1.60, 0.65, 1.60]
+      mesh_renderer:
+        mesh: procedural:cylinder
+        material: assets/materials/gold.yaml
+      rigid_body:
+        body_type: static
+      collider:
+        shape: box
+        half_extents: [0.80, 0.3, 0.80]
+      point_light:
+        color: [1.0, 0.85, 0.5]
+        intensity: 0
+        range: 5
+      script:
+        source: logic/stone.lua
+  - id: stone_4_6
+    tags: [stone, size_1, row_4, col_6, gold]
+    components:
+      transform:
+        position: [7.20, 0.15, 2.40]
+        scale: [1.10, 0.50, 1.10]
+      mesh_renderer:
+        mesh: procedural:cylinder
+        material: assets/materials/gold.yaml
+      rigid_body:
+        body_type: static
+      collider:
+        shape: box
+        half_extents: [0.55, 0.3, 0.55]
+      point_light:
+        color: [1.0, 0.85, 0.5]
+        intensity: 0
+        range: 5
+      script:
+        source: logic/stone.lua
+  - id: stone_5_0
+    tags: [stone, size_1, row_5, col_0]
+    components:
+      transform:
+        position: [-7.20, 0.15, 4.80]
+        scale: [1.10, 0.50, 1.10]
+      mesh_renderer:
+        mesh: procedural:cylinder
+        material: assets/materials/stone_1.yaml
+      rigid_body:
+        body_type: static
+      collider:
+        shape: box
+        half_extents: [0.55, 0.3, 0.55]
+      point_light:
+        color: [1.0, 0.85, 0.5]
+        intensity: 0
+        range: 5
+      script:
+        source: logic/stone.lua
+  - id: stone_5_1
+    tags: [stone, size_2, row_5, col_1, gold]
+    components:
+      transform:
+        position: [-4.80, 0.15, 4.80]
+        scale: [1.60, 0.65, 1.60]
+      mesh_renderer:
+        mesh: procedural:cylinder
+        material: assets/materials/gold.yaml
+      rigid_body:
+        body_type: static
+      collider:
+        shape: box
+        half_extents: [0.80, 0.3, 0.80]
+      point_light:
+        color: [1.0, 0.85, 0.5]
+        intensity: 0
+        range: 5
+      script:
+        source: logic/stone.lua
+  - id: stone_5_2
+    tags: [stone, size_2, row_5, col_2]
+    components:
+      transform:
+        position: [-2.40, 0.15, 4.80]
+        scale: [1.60, 0.65, 1.60]
+      mesh_renderer:
+        mesh: procedural:cylinder
+        material: assets/materials/stone_2.yaml
+      rigid_body:
+        body_type: static
+      collider:
+        shape: box
+        half_extents: [0.80, 0.3, 0.80]
+      point_light:
+        color: [1.0, 0.85, 0.5]
+        intensity: 0
+        range: 5
+      script:
+        source: logic/stone.lua
+  - id: stone_5_3
+    tags: [stone, size_2, row_5, col_3]
+    components:
+      transform:
+        position: [0.00, 0.15, 4.80]
+        scale: [1.60, 0.65, 1.60]
+      mesh_renderer:
+        mesh: procedural:cylinder
+        material: assets/materials/stone_2.yaml
+      rigid_body:
+        body_type: static
+      collider:
+        shape: box
+        half_extents: [0.80, 0.3, 0.80]
+      point_light:
+        color: [1.0, 0.85, 0.5]
+        intensity: 0
+        range: 5
+      script:
+        source: logic/stone.lua
+  - id: stone_5_4
+    tags: [stone, size_1, row_5, col_4]
+    components:
+      transform:
+        position: [2.40, 0.15, 4.80]
+        scale: [1.10, 0.50, 1.10]
+      mesh_renderer:
+        mesh: procedural:cylinder
+        material: assets/materials/stone_1.yaml
+      rigid_body:
+        body_type: static
+      collider:
+        shape: box
+        half_extents: [0.55, 0.3, 0.55]
+      point_light:
+        color: [1.0, 0.85, 0.5]
+        intensity: 0
+        range: 5
+      script:
+        source: logic/stone.lua
+  - id: stone_5_5
+    tags: [stone, size_2, row_5, col_5]
+    components:
+      transform:
+        position: [4.80, 0.15, 4.80]
+        scale: [1.60, 0.65, 1.60]
+      mesh_renderer:
+        mesh: procedural:cylinder
+        material: assets/materials/stone_2.yaml
+      rigid_body:
+        body_type: static
+      collider:
+        shape: box
+        half_extents: [0.80, 0.3, 0.80]
+      point_light:
+        color: [1.0, 0.85, 0.5]
+        intensity: 0
+        range: 5
+      script:
+        source: logic/stone.lua
+  - id: stone_5_6
+    tags: [stone, size_1, row_5, col_6]
+    components:
+      transform:
+        position: [7.20, 0.15, 4.80]
+        scale: [1.10, 0.50, 1.10]
+      mesh_renderer:
+        mesh: procedural:cylinder
+        material: assets/materials/stone_1.yaml
+      rigid_body:
+        body_type: static
+      collider:
+        shape: box
+        half_extents: [0.55, 0.3, 0.55]
+      point_light:
+        color: [1.0, 0.85, 0.5]
+        intensity: 0
+        range: 5
+      script:
+        source: logic/stone.lua
+  - id: stone_6_0
+    tags: [stone, size_2, row_6, col_0, gold]
+    components:
+      transform:
+        position: [-7.20, 0.15, 7.20]
+        scale: [1.60, 0.65, 1.60]
+      mesh_renderer:
+        mesh: procedural:cylinder
+        material: assets/materials/gold.yaml
+      rigid_body:
+        body_type: static
+      collider:
+        shape: box
+        half_extents: [0.80, 0.3, 0.80]
+      point_light:
+        color: [1.0, 0.85, 0.5]
+        intensity: 0
+        range: 5
+      script:
+        source: logic/stone.lua
+  - id: stone_6_1
+    tags: [stone, size_1, row_6, col_1]
+    components:
+      transform:
+        position: [-4.80, 0.15, 7.20]
+        scale: [1.10, 0.50, 1.10]
+      mesh_renderer:
+        mesh: procedural:cylinder
+        material: assets/materials/stone_1.yaml
+      rigid_body:
+        body_type: static
+      collider:
+        shape: box
+        half_extents: [0.55, 0.3, 0.55]
+      point_light:
+        color: [1.0, 0.85, 0.5]
+        intensity: 0
+        range: 5
+      script:
+        source: logic/stone.lua
+  - id: stone_6_6
+    tags: [stone, size_3, row_6, col_6]
+    components:
+      transform:
+        position: [7.20, 0.15, 7.20]
+        scale: [2.10, 0.80, 2.10]
+      mesh_renderer:
+        mesh: procedural:cylinder
+        material: assets/materials/stone_3.yaml
+      rigid_body:
+        body_type: static
+      collider:
+        shape: box
+        half_extents: [1.05, 0.3, 1.05]
+      point_light:
+        color: [1.0, 0.85, 0.5]
+        intensity: 0
+        range: 5
+      script:
+        source: logic/stone.lua
