@@ -96,7 +96,7 @@ naive test     # 5 headless tests</code></pre>
 
 <h2>What broke, and what's missing</h2>
 <ul>
-<li><strong><code>entity.set_position</code> does not move physics bodies.</strong> A dynamic body snaps back on the next physics step, and a kinematic body doesn't move at all. There is no other way to move one from Lua, so the planned branch that sweeps across the board is a static bar.</li>
+<li><strong><code>entity.set_position</code> does not move physics bodies.</strong> A dynamic body snaps back on the next physics step, and a kinematic body doesn't move at all. There is no other way to move one from Lua, so the planned branch that sweeps across the board is a static bar. Fixed in the engine by <a href="https://github.com/poro/nAIVE/pull/84">#84</a> (after 0.1.26).</li>
 <li><strong>The headless test runner drops <code>entity.spawn</code> and <code>spawn_ex</code></strong>, which is why the board is generated YAML and the tests use their own scenes.</li>
 <li><strong><code>event_occurred</code> only matches string payload values</strong>, so <code>{ value = 150 }</code> never matched a numeric payload. The test matches the cup id instead.</li>
 <li>Test failure tracebacks name <code>test_runner.rs</code> instead of the test file.</li>

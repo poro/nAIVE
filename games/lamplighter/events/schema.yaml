@@ -1,0 +1,16 @@
+events:
+  round.started:
+    description: "A round began"
+    fields: [lamps]
+  lamp.lit:
+    description: "The lamplighter lit a lamp"
+    fields: [lamp]
+  wind.gust:
+    description: "The lamplighter crossed a wind lane and lost 5 seconds"
+    fields: [lane]
+  round.won:
+    description: "Every lamp was lit before dark"
+    fields: [time_left]
+  round.lost:
+    description: "Dark fell first"
+    fields: [lit]
