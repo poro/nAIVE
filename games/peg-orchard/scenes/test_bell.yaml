@@ -1,0 +1,1119 @@
+name: "Peg Orchard test: bell"
+settings:
+  ambient_light: [0.28, 0.27, 0.3]
+  gravity: [0, -9.81, 0]
+  sky:
+    zenith: [0.10, 0.16, 0.34]
+    horizon: [0.78, 0.62, 0.52]
+    ground: [0.16, 0.12, 0.10]
+    intensity: 0.9
+
+entities:
+  - id: main_camera
+    components:
+      transform:
+        position: [0, 6.6, 13.5]
+        rotation: [-4, 0, 0]
+      camera:
+        fov: 55
+        near: 0.1
+        far: 200
+        role: main
+  - id: sun
+    components:
+      transform:
+        position: [0, 0, 0]
+      directional_light:
+        direction: [-0.35, -0.8, -0.5]
+        color: [1.0, 0.92, 0.82]
+        intensity: 2.2
+        shadow_extent: 12
+  - id: glow_left
+    components:
+      transform:
+        position: [-4, 9, 3]
+      point_light:
+        color: [1.0, 0.75, 0.5]
+        intensity: 20
+        range: 14
+  - id: glow_right
+    components:
+      transform:
+        position: [4, 4, 3]
+      point_light:
+        color: [0.6, 0.8, 1.0]
+        intensity: 16
+        range: 14
+  - id: ground
+    components:
+      transform:
+        position: [0, -0.6, 0]
+        scale: [40, 0.2, 30]
+      mesh_renderer:
+        mesh: procedural:cube
+        material: assets/materials/grass.yaml
+  - id: board
+    components:
+      transform:
+        position: [0, 6.0, -0.5]
+        scale: [11.1, 12.8, 0.2]
+      mesh_renderer:
+        mesh: procedural:cube
+        material: assets/materials/board.yaml
+      rigid_body:
+        body_type: static
+      collider:
+        shape: box
+        half_extents: [5.55, 6.4, 0.1]
+        restitution: 0.2
+        friction: 0.1
+  - id: glass
+    components:
+      transform:
+        position: [0, 6.0, 0.5]
+      rigid_body:
+        body_type: static
+      collider:
+        shape: box
+        half_extents: [5.55, 6.4, 0.1]
+        restitution: 0.2
+        friction: 0.0
+  - id: wall_left
+    components:
+      transform:
+        position: [-5.45, 6.0, 0]
+        scale: [0.4, 12.8, 1.2]
+      mesh_renderer:
+        mesh: procedural:cube
+        material: assets/materials/bark.yaml
+      rigid_body:
+        body_type: static
+      collider:
+        shape: box
+        half_extents: [0.2, 6.4, 0.6]
+        restitution: 0.4
+        friction: 0.2
+  - id: wall_right
+    components:
+      transform:
+        position: [5.45, 6.0, 0]
+        scale: [0.4, 12.8, 1.2]
+      mesh_renderer:
+        mesh: procedural:cube
+        material: assets/materials/bark.yaml
+      rigid_body:
+        body_type: static
+      collider:
+        shape: box
+        half_extents: [0.2, 6.4, 0.6]
+        restitution: 0.4
+        friction: 0.2
+  - id: cup_floor
+    components:
+      transform:
+        position: [0, -0.1, 0]
+        scale: [10.5, 0.2, 1.2]
+      mesh_renderer:
+        mesh: procedural:cube
+        material: assets/materials/bark.yaml
+      rigid_body:
+        body_type: static
+      collider:
+        shape: box
+        half_extents: [5.25, 0.1, 0.6]
+        restitution: 0.0
+        friction: 0.9
+  - id: divider_1
+    components:
+      transform:
+        position: [-3.75, 0.75, 0]
+        scale: [0.12, 1.5, 1.0]
+      mesh_renderer:
+        mesh: procedural:cube
+        material: assets/materials/bark.yaml
+      rigid_body:
+        body_type: static
+      collider:
+        shape: box
+        half_extents: [0.06, 0.75, 0.5]
+        restitution: 0.1
+        friction: 0.5
+  - id: divider_2
+    components:
+      transform:
+        position: [-2.25, 0.75, 0]
+        scale: [0.12, 1.5, 1.0]
+      mesh_renderer:
+        mesh: procedural:cube
+        material: assets/materials/bark.yaml
+      rigid_body:
+        body_type: static
+      collider:
+        shape: box
+        half_extents: [0.06, 0.75, 0.5]
+        restitution: 0.1
+        friction: 0.5
+  - id: divider_3
+    components:
+      transform:
+        position: [-0.75, 0.75, 0]
+        scale: [0.12, 1.5, 1.0]
+      mesh_renderer:
+        mesh: procedural:cube
+        material: assets/materials/bark.yaml
+      rigid_body:
+        body_type: static
+      collider:
+        shape: box
+        half_extents: [0.06, 0.75, 0.5]
+        restitution: 0.1
+        friction: 0.5
+  - id: divider_4
+    components:
+      transform:
+        position: [0.75, 0.75, 0]
+        scale: [0.12, 1.5, 1.0]
+      mesh_renderer:
+        mesh: procedural:cube
+        material: assets/materials/bark.yaml
+      rigid_body:
+        body_type: static
+      collider:
+        shape: box
+        half_extents: [0.06, 0.75, 0.5]
+        restitution: 0.1
+        friction: 0.5
+  - id: divider_5
+    components:
+      transform:
+        position: [2.25, 0.75, 0]
+        scale: [0.12, 1.5, 1.0]
+      mesh_renderer:
+        mesh: procedural:cube
+        material: assets/materials/bark.yaml
+      rigid_body:
+        body_type: static
+      collider:
+        shape: box
+        half_extents: [0.06, 0.75, 0.5]
+        restitution: 0.1
+        friction: 0.5
+  - id: divider_6
+    components:
+      transform:
+        position: [3.75, 0.75, 0]
+        scale: [0.12, 1.5, 1.0]
+      mesh_renderer:
+        mesh: procedural:cube
+        material: assets/materials/bark.yaml
+      rigid_body:
+        body_type: static
+      collider:
+        shape: box
+        half_extents: [0.06, 0.75, 0.5]
+        restitution: 0.1
+        friction: 0.5
+  - id: cup_0
+    tags: [cup, value_10]
+    components:
+      transform:
+        position: [-4.50, 0.35, 0]
+        scale: [1.30, 0.08, 0.9]
+      mesh_renderer:
+        mesh: procedural:cube
+        material: assets/materials/cup_low.yaml
+      rigid_body:
+        body_type: static
+      collider:
+        shape: box
+        half_extents: [0.65, 0.3, 0.45]
+        is_trigger: true
+      script:
+        source: logic/cup.lua
+  - id: cup_1
+    tags: [cup, value_25]
+    components:
+      transform:
+        position: [-3.00, 0.35, 0]
+        scale: [1.30, 0.08, 0.9]
+      mesh_renderer:
+        mesh: procedural:cube
+        material: assets/materials/cup_low.yaml
+      rigid_body:
+        body_type: static
+      collider:
+        shape: box
+        half_extents: [0.65, 0.3, 0.45]
+        is_trigger: true
+      script:
+        source: logic/cup.lua
+  - id: cup_2
+    tags: [cup, value_50]
+    components:
+      transform:
+        position: [-1.50, 0.35, 0]
+        scale: [1.30, 0.08, 0.9]
+      mesh_renderer:
+        mesh: procedural:cube
+        material: assets/materials/cup_high.yaml
+      rigid_body:
+        body_type: static
+      collider:
+        shape: box
+        half_extents: [0.65, 0.3, 0.45]
+        is_trigger: true
+      script:
+        source: logic/cup.lua
+  - id: cup_3
+    tags: [cup, value_150]
+    components:
+      transform:
+        position: [0.00, 0.35, 0]
+        scale: [1.30, 0.08, 0.9]
+      mesh_renderer:
+        mesh: procedural:cube
+        material: assets/materials/cup_gold.yaml
+      rigid_body:
+        body_type: static
+      collider:
+        shape: box
+        half_extents: [0.65, 0.3, 0.45]
+        is_trigger: true
+      script:
+        source: logic/cup.lua
+  - id: cup_4
+    tags: [cup, value_50]
+    components:
+      transform:
+        position: [1.50, 0.35, 0]
+        scale: [1.30, 0.08, 0.9]
+      mesh_renderer:
+        mesh: procedural:cube
+        material: assets/materials/cup_high.yaml
+      rigid_body:
+        body_type: static
+      collider:
+        shape: box
+        half_extents: [0.65, 0.3, 0.45]
+        is_trigger: true
+      script:
+        source: logic/cup.lua
+  - id: cup_5
+    tags: [cup, value_25]
+    components:
+      transform:
+        position: [3.00, 0.35, 0]
+        scale: [1.30, 0.08, 0.9]
+      mesh_renderer:
+        mesh: procedural:cube
+        material: assets/materials/cup_low.yaml
+      rigid_body:
+        body_type: static
+      collider:
+        shape: box
+        half_extents: [0.65, 0.3, 0.45]
+        is_trigger: true
+      script:
+        source: logic/cup.lua
+  - id: cup_6
+    tags: [cup, value_10]
+    components:
+      transform:
+        position: [4.50, 0.35, 0]
+        scale: [1.30, 0.08, 0.9]
+      mesh_renderer:
+        mesh: procedural:cube
+        material: assets/materials/cup_low.yaml
+      rigid_body:
+        body_type: static
+      collider:
+        shape: box
+        half_extents: [0.65, 0.3, 0.45]
+        is_trigger: true
+      script:
+        source: logic/cup.lua
+  - id: peg_0_0
+    tags: [peg, apple]
+    components:
+      transform:
+        position: [-4.20, 10.20, 0]
+        scale: [0.46, 0.46, 0.46]
+      mesh_renderer:
+        mesh: procedural:sphere
+        material: assets/materials/apple.yaml
+      rigid_body:
+        body_type: static
+      collider:
+        shape: sphere
+        radius: 0.23
+        restitution: 0.85
+        friction: 0.1
+  - id: peg_0_1
+    tags: [peg, walnut]
+    components:
+      transform:
+        position: [-2.80, 10.20, 0]
+        scale: [0.42, 0.42, 0.42]
+      mesh_renderer:
+        mesh: procedural:sphere
+        material: assets/materials/walnut.yaml
+      rigid_body:
+        body_type: static
+      collider:
+        shape: sphere
+        radius: 0.21
+        restitution: 0.05
+        friction: 0.9
+  - id: peg_0_2
+    tags: [peg, apple]
+    components:
+      transform:
+        position: [-1.40, 10.20, 0]
+        scale: [0.46, 0.46, 0.46]
+      mesh_renderer:
+        mesh: procedural:sphere
+        material: assets/materials/apple.yaml
+      rigid_body:
+        body_type: static
+      collider:
+        shape: sphere
+        radius: 0.23
+        restitution: 0.85
+        friction: 0.1
+  - id: peg_0_3
+    tags: [peg, apple]
+    components:
+      transform:
+        position: [-0.00, 10.20, 0]
+        scale: [0.46, 0.46, 0.46]
+      mesh_renderer:
+        mesh: procedural:sphere
+        material: assets/materials/apple.yaml
+      rigid_body:
+        body_type: static
+      collider:
+        shape: sphere
+        radius: 0.23
+        restitution: 0.85
+        friction: 0.1
+  - id: peg_0_4
+    tags: [peg, walnut]
+    components:
+      transform:
+        position: [1.40, 10.20, 0]
+        scale: [0.42, 0.42, 0.42]
+      mesh_renderer:
+        mesh: procedural:sphere
+        material: assets/materials/walnut.yaml
+      rigid_body:
+        body_type: static
+      collider:
+        shape: sphere
+        radius: 0.21
+        restitution: 0.05
+        friction: 0.9
+  - id: peg_0_5
+    tags: [peg, apple]
+    components:
+      transform:
+        position: [2.80, 10.20, 0]
+        scale: [0.46, 0.46, 0.46]
+      mesh_renderer:
+        mesh: procedural:sphere
+        material: assets/materials/apple.yaml
+      rigid_body:
+        body_type: static
+      collider:
+        shape: sphere
+        radius: 0.23
+        restitution: 0.85
+        friction: 0.1
+  - id: peg_0_6
+    tags: [peg, apple]
+    components:
+      transform:
+        position: [4.20, 10.20, 0]
+        scale: [0.46, 0.46, 0.46]
+      mesh_renderer:
+        mesh: procedural:sphere
+        material: assets/materials/apple.yaml
+      rigid_body:
+        body_type: static
+      collider:
+        shape: sphere
+        radius: 0.23
+        restitution: 0.85
+        friction: 0.1
+  - id: peg_1_0
+    tags: [peg, walnut]
+    components:
+      transform:
+        position: [-3.50, 9.10, 0]
+        scale: [0.42, 0.42, 0.42]
+      mesh_renderer:
+        mesh: procedural:sphere
+        material: assets/materials/walnut.yaml
+      rigid_body:
+        body_type: static
+      collider:
+        shape: sphere
+        radius: 0.21
+        restitution: 0.05
+        friction: 0.9
+  - id: peg_1_1
+    tags: [peg, apple]
+    components:
+      transform:
+        position: [-2.10, 9.10, 0]
+        scale: [0.46, 0.46, 0.46]
+      mesh_renderer:
+        mesh: procedural:sphere
+        material: assets/materials/apple.yaml
+      rigid_body:
+        body_type: static
+      collider:
+        shape: sphere
+        radius: 0.23
+        restitution: 0.85
+        friction: 0.1
+  - id: peg_1_2
+    tags: [peg, walnut]
+    components:
+      transform:
+        position: [-0.70, 9.10, 0]
+        scale: [0.42, 0.42, 0.42]
+      mesh_renderer:
+        mesh: procedural:sphere
+        material: assets/materials/walnut.yaml
+      rigid_body:
+        body_type: static
+      collider:
+        shape: sphere
+        radius: 0.21
+        restitution: 0.05
+        friction: 0.9
+  - id: peg_1_3
+    tags: [peg, walnut]
+    components:
+      transform:
+        position: [0.70, 9.10, 0]
+        scale: [0.42, 0.42, 0.42]
+      mesh_renderer:
+        mesh: procedural:sphere
+        material: assets/materials/walnut.yaml
+      rigid_body:
+        body_type: static
+      collider:
+        shape: sphere
+        radius: 0.21
+        restitution: 0.05
+        friction: 0.9
+  - id: peg_1_4
+    tags: [peg, apple]
+    components:
+      transform:
+        position: [2.10, 9.10, 0]
+        scale: [0.46, 0.46, 0.46]
+      mesh_renderer:
+        mesh: procedural:sphere
+        material: assets/materials/apple.yaml
+      rigid_body:
+        body_type: static
+      collider:
+        shape: sphere
+        radius: 0.23
+        restitution: 0.85
+        friction: 0.1
+  - id: peg_1_5
+    tags: [peg, walnut]
+    components:
+      transform:
+        position: [3.50, 9.10, 0]
+        scale: [0.42, 0.42, 0.42]
+      mesh_renderer:
+        mesh: procedural:sphere
+        material: assets/materials/walnut.yaml
+      rigid_body:
+        body_type: static
+      collider:
+        shape: sphere
+        radius: 0.21
+        restitution: 0.05
+        friction: 0.9
+  - id: peg_2_0
+    tags: [peg, apple]
+    components:
+      transform:
+        position: [-4.20, 8.00, 0]
+        scale: [0.46, 0.46, 0.46]
+      mesh_renderer:
+        mesh: procedural:sphere
+        material: assets/materials/apple.yaml
+      rigid_body:
+        body_type: static
+      collider:
+        shape: sphere
+        radius: 0.23
+        restitution: 0.85
+        friction: 0.1
+  - id: peg_2_1
+    tags: [peg, apple]
+    components:
+      transform:
+        position: [-2.80, 8.00, 0]
+        scale: [0.46, 0.46, 0.46]
+      mesh_renderer:
+        mesh: procedural:sphere
+        material: assets/materials/apple.yaml
+      rigid_body:
+        body_type: static
+      collider:
+        shape: sphere
+        radius: 0.23
+        restitution: 0.85
+        friction: 0.1
+  - id: peg_2_2
+    tags: [peg, walnut]
+    components:
+      transform:
+        position: [-1.40, 8.00, 0]
+        scale: [0.42, 0.42, 0.42]
+      mesh_renderer:
+        mesh: procedural:sphere
+        material: assets/materials/walnut.yaml
+      rigid_body:
+        body_type: static
+      collider:
+        shape: sphere
+        radius: 0.21
+        restitution: 0.05
+        friction: 0.9
+  - id: peg_2_4
+    tags: [peg, apple]
+    components:
+      transform:
+        position: [1.40, 8.00, 0]
+        scale: [0.46, 0.46, 0.46]
+      mesh_renderer:
+        mesh: procedural:sphere
+        material: assets/materials/apple.yaml
+      rigid_body:
+        body_type: static
+      collider:
+        shape: sphere
+        radius: 0.23
+        restitution: 0.85
+        friction: 0.1
+  - id: peg_2_5
+    tags: [peg, walnut]
+    components:
+      transform:
+        position: [2.80, 8.00, 0]
+        scale: [0.42, 0.42, 0.42]
+      mesh_renderer:
+        mesh: procedural:sphere
+        material: assets/materials/walnut.yaml
+      rigid_body:
+        body_type: static
+      collider:
+        shape: sphere
+        radius: 0.21
+        restitution: 0.05
+        friction: 0.9
+  - id: peg_2_6
+    tags: [peg, apple]
+    components:
+      transform:
+        position: [4.20, 8.00, 0]
+        scale: [0.46, 0.46, 0.46]
+      mesh_renderer:
+        mesh: procedural:sphere
+        material: assets/materials/apple.yaml
+      rigid_body:
+        body_type: static
+      collider:
+        shape: sphere
+        radius: 0.23
+        restitution: 0.85
+        friction: 0.1
+  - id: peg_3_0
+    tags: [peg, apple]
+    components:
+      transform:
+        position: [-3.50, 6.90, 0]
+        scale: [0.46, 0.46, 0.46]
+      mesh_renderer:
+        mesh: procedural:sphere
+        material: assets/materials/apple.yaml
+      rigid_body:
+        body_type: static
+      collider:
+        shape: sphere
+        radius: 0.23
+        restitution: 0.85
+        friction: 0.1
+  - id: peg_3_1
+    tags: [peg, apple]
+    components:
+      transform:
+        position: [-2.10, 6.90, 0]
+        scale: [0.46, 0.46, 0.46]
+      mesh_renderer:
+        mesh: procedural:sphere
+        material: assets/materials/apple.yaml
+      rigid_body:
+        body_type: static
+      collider:
+        shape: sphere
+        radius: 0.23
+        restitution: 0.85
+        friction: 0.1
+  - id: peg_3_2
+    tags: [peg, walnut]
+    components:
+      transform:
+        position: [-0.70, 6.90, 0]
+        scale: [0.42, 0.42, 0.42]
+      mesh_renderer:
+        mesh: procedural:sphere
+        material: assets/materials/walnut.yaml
+      rigid_body:
+        body_type: static
+      collider:
+        shape: sphere
+        radius: 0.21
+        restitution: 0.05
+        friction: 0.9
+  - id: peg_3_3
+    tags: [peg, apple]
+    components:
+      transform:
+        position: [0.70, 6.90, 0]
+        scale: [0.46, 0.46, 0.46]
+      mesh_renderer:
+        mesh: procedural:sphere
+        material: assets/materials/apple.yaml
+      rigid_body:
+        body_type: static
+      collider:
+        shape: sphere
+        radius: 0.23
+        restitution: 0.85
+        friction: 0.1
+  - id: peg_3_4
+    tags: [peg, apple]
+    components:
+      transform:
+        position: [2.10, 6.90, 0]
+        scale: [0.46, 0.46, 0.46]
+      mesh_renderer:
+        mesh: procedural:sphere
+        material: assets/materials/apple.yaml
+      rigid_body:
+        body_type: static
+      collider:
+        shape: sphere
+        radius: 0.23
+        restitution: 0.85
+        friction: 0.1
+  - id: peg_3_5
+    tags: [peg, walnut]
+    components:
+      transform:
+        position: [3.50, 6.90, 0]
+        scale: [0.42, 0.42, 0.42]
+      mesh_renderer:
+        mesh: procedural:sphere
+        material: assets/materials/walnut.yaml
+      rigid_body:
+        body_type: static
+      collider:
+        shape: sphere
+        radius: 0.21
+        restitution: 0.05
+        friction: 0.9
+  - id: peg_4_0
+    tags: [peg, apple]
+    components:
+      transform:
+        position: [-4.20, 5.80, 0]
+        scale: [0.46, 0.46, 0.46]
+      mesh_renderer:
+        mesh: procedural:sphere
+        material: assets/materials/apple.yaml
+      rigid_body:
+        body_type: static
+      collider:
+        shape: sphere
+        radius: 0.23
+        restitution: 0.85
+        friction: 0.1
+  - id: peg_4_1
+    tags: [peg, walnut]
+    components:
+      transform:
+        position: [-2.80, 5.80, 0]
+        scale: [0.42, 0.42, 0.42]
+      mesh_renderer:
+        mesh: procedural:sphere
+        material: assets/materials/walnut.yaml
+      rigid_body:
+        body_type: static
+      collider:
+        shape: sphere
+        radius: 0.21
+        restitution: 0.05
+        friction: 0.9
+  - id: peg_4_2
+    tags: [peg, apple]
+    components:
+      transform:
+        position: [-1.40, 5.80, 0]
+        scale: [0.46, 0.46, 0.46]
+      mesh_renderer:
+        mesh: procedural:sphere
+        material: assets/materials/apple.yaml
+      rigid_body:
+        body_type: static
+      collider:
+        shape: sphere
+        radius: 0.23
+        restitution: 0.85
+        friction: 0.1
+  - id: peg_4_3
+    tags: [peg, apple]
+    components:
+      transform:
+        position: [-0.00, 5.80, 0]
+        scale: [0.46, 0.46, 0.46]
+      mesh_renderer:
+        mesh: procedural:sphere
+        material: assets/materials/apple.yaml
+      rigid_body:
+        body_type: static
+      collider:
+        shape: sphere
+        radius: 0.23
+        restitution: 0.85
+        friction: 0.1
+  - id: peg_4_4
+    tags: [peg, walnut]
+    components:
+      transform:
+        position: [1.40, 5.80, 0]
+        scale: [0.42, 0.42, 0.42]
+      mesh_renderer:
+        mesh: procedural:sphere
+        material: assets/materials/walnut.yaml
+      rigid_body:
+        body_type: static
+      collider:
+        shape: sphere
+        radius: 0.21
+        restitution: 0.05
+        friction: 0.9
+  - id: peg_4_5
+    tags: [peg, apple]
+    components:
+      transform:
+        position: [2.80, 5.80, 0]
+        scale: [0.46, 0.46, 0.46]
+      mesh_renderer:
+        mesh: procedural:sphere
+        material: assets/materials/apple.yaml
+      rigid_body:
+        body_type: static
+      collider:
+        shape: sphere
+        radius: 0.23
+        restitution: 0.85
+        friction: 0.1
+  - id: peg_4_6
+    tags: [peg, apple]
+    components:
+      transform:
+        position: [4.20, 5.80, 0]
+        scale: [0.46, 0.46, 0.46]
+      mesh_renderer:
+        mesh: procedural:sphere
+        material: assets/materials/apple.yaml
+      rigid_body:
+        body_type: static
+      collider:
+        shape: sphere
+        radius: 0.23
+        restitution: 0.85
+        friction: 0.1
+  - id: peg_5_0
+    tags: [peg, walnut]
+    components:
+      transform:
+        position: [-3.50, 4.70, 0]
+        scale: [0.42, 0.42, 0.42]
+      mesh_renderer:
+        mesh: procedural:sphere
+        material: assets/materials/walnut.yaml
+      rigid_body:
+        body_type: static
+      collider:
+        shape: sphere
+        radius: 0.21
+        restitution: 0.05
+        friction: 0.9
+  - id: peg_5_1
+    tags: [peg, apple]
+    components:
+      transform:
+        position: [-2.10, 4.70, 0]
+        scale: [0.46, 0.46, 0.46]
+      mesh_renderer:
+        mesh: procedural:sphere
+        material: assets/materials/apple.yaml
+      rigid_body:
+        body_type: static
+      collider:
+        shape: sphere
+        radius: 0.23
+        restitution: 0.85
+        friction: 0.1
+  - id: peg_5_2
+    tags: [peg, walnut]
+    components:
+      transform:
+        position: [-0.70, 4.70, 0]
+        scale: [0.42, 0.42, 0.42]
+      mesh_renderer:
+        mesh: procedural:sphere
+        material: assets/materials/walnut.yaml
+      rigid_body:
+        body_type: static
+      collider:
+        shape: sphere
+        radius: 0.21
+        restitution: 0.05
+        friction: 0.9
+  - id: peg_5_3
+    tags: [peg, walnut]
+    components:
+      transform:
+        position: [0.70, 4.70, 0]
+        scale: [0.42, 0.42, 0.42]
+      mesh_renderer:
+        mesh: procedural:sphere
+        material: assets/materials/walnut.yaml
+      rigid_body:
+        body_type: static
+      collider:
+        shape: sphere
+        radius: 0.21
+        restitution: 0.05
+        friction: 0.9
+  - id: peg_5_4
+    tags: [peg, apple]
+    components:
+      transform:
+        position: [2.10, 4.70, 0]
+        scale: [0.46, 0.46, 0.46]
+      mesh_renderer:
+        mesh: procedural:sphere
+        material: assets/materials/apple.yaml
+      rigid_body:
+        body_type: static
+      collider:
+        shape: sphere
+        radius: 0.23
+        restitution: 0.85
+        friction: 0.1
+  - id: peg_5_5
+    tags: [peg, walnut]
+    components:
+      transform:
+        position: [3.50, 4.70, 0]
+        scale: [0.42, 0.42, 0.42]
+      mesh_renderer:
+        mesh: procedural:sphere
+        material: assets/materials/walnut.yaml
+      rigid_body:
+        body_type: static
+      collider:
+        shape: sphere
+        radius: 0.21
+        restitution: 0.05
+        friction: 0.9
+  - id: peg_6_0
+    tags: [peg, apple]
+    components:
+      transform:
+        position: [-4.20, 3.60, 0]
+        scale: [0.46, 0.46, 0.46]
+      mesh_renderer:
+        mesh: procedural:sphere
+        material: assets/materials/apple.yaml
+      rigid_body:
+        body_type: static
+      collider:
+        shape: sphere
+        radius: 0.23
+        restitution: 0.85
+        friction: 0.1
+  - id: peg_6_1
+    tags: [peg, apple]
+    components:
+      transform:
+        position: [-2.80, 3.60, 0]
+        scale: [0.46, 0.46, 0.46]
+      mesh_renderer:
+        mesh: procedural:sphere
+        material: assets/materials/apple.yaml
+      rigid_body:
+        body_type: static
+      collider:
+        shape: sphere
+        radius: 0.23
+        restitution: 0.85
+        friction: 0.1
+  - id: peg_6_2
+    tags: [peg, apple]
+    components:
+      transform:
+        position: [-1.40, 3.60, 0]
+        scale: [0.46, 0.46, 0.46]
+      mesh_renderer:
+        mesh: procedural:sphere
+        material: assets/materials/apple.yaml
+      rigid_body:
+        body_type: static
+      collider:
+        shape: sphere
+        radius: 0.23
+        restitution: 0.85
+        friction: 0.1
+  - id: peg_6_3
+    tags: [peg, walnut]
+    components:
+      transform:
+        position: [-0.00, 3.60, 0]
+        scale: [0.42, 0.42, 0.42]
+      mesh_renderer:
+        mesh: procedural:sphere
+        material: assets/materials/walnut.yaml
+      rigid_body:
+        body_type: static
+      collider:
+        shape: sphere
+        radius: 0.21
+        restitution: 0.05
+        friction: 0.9
+  - id: peg_6_4
+    tags: [peg, apple]
+    components:
+      transform:
+        position: [1.40, 3.60, 0]
+        scale: [0.46, 0.46, 0.46]
+      mesh_renderer:
+        mesh: procedural:sphere
+        material: assets/materials/apple.yaml
+      rigid_body:
+        body_type: static
+      collider:
+        shape: sphere
+        radius: 0.23
+        restitution: 0.85
+        friction: 0.1
+  - id: peg_6_5
+    tags: [peg, walnut]
+    components:
+      transform:
+        position: [2.80, 3.60, 0]
+        scale: [0.42, 0.42, 0.42]
+      mesh_renderer:
+        mesh: procedural:sphere
+        material: assets/materials/walnut.yaml
+      rigid_body:
+        body_type: static
+      collider:
+        shape: sphere
+        radius: 0.21
+        restitution: 0.05
+        friction: 0.9
+  - id: peg_6_6
+    tags: [peg, apple]
+    components:
+      transform:
+        position: [4.20, 3.60, 0]
+        scale: [0.46, 0.46, 0.46]
+      mesh_renderer:
+        mesh: procedural:sphere
+        material: assets/materials/apple.yaml
+      rigid_body:
+        body_type: static
+      collider:
+        shape: sphere
+        radius: 0.23
+        restitution: 0.85
+        friction: 0.1
+  - id: bell
+    tags: [peg, bell]
+    components:
+      transform:
+        position: [0, 8.0, 0]
+        scale: [0.5, 0.5, 0.5]
+      mesh_renderer:
+        mesh: procedural:sphere
+        material: assets/materials/bell.yaml
+      rigid_body:
+        body_type: static
+      collider:
+        shape: sphere
+        radius: 0.25
+        restitution: 0.9
+        friction: 0.0
+      script:
+        source: logic/bell.lua
+  - id: branch
+    components:
+      transform:
+        position: [0, 2.55, 0]
+        scale: [1.8, 0.16, 0.7]
+      mesh_renderer:
+        mesh: procedural:cube
+        material: assets/materials/bark.yaml
+      rigid_body:
+        body_type: kinematic
+      collider:
+        shape: box
+        half_extents: [0.9, 0.08, 0.35]
+        restitution: 0.6
+        friction: 0.2
+      script:
+        source: logic/branch.lua
+  - id: dropper
+    components:
+      transform:
+        position: [0, 11.6, 0]
+        scale: [0.5, 0.3, 0.5]
+      mesh_renderer:
+        mesh: procedural:cone
+        material: assets/materials/dropper.yaml
+  - id: game
+    components:
+      transform:
+        position: [0, 0, 0]
+      script:
+        source: logic/game.lua
+  - id: seed_1
+    tags: [seed]
+    components:
+      transform:
+        position: [0.12, 9.30, 0]
+        scale: [0.6, 0.6, 0.6]
+      mesh_renderer:
+        mesh: procedural:sphere
+        material: assets/materials/seed.yaml
+      rigid_body:
+        body_type: dynamic
+      collider:
+        shape: sphere
+        radius: 0.3
+        restitution: 0.35
+        friction: 0.3

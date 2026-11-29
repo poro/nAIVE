@@ -1,0 +1,72 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Games — nAIVE Engine</title>
+<meta name="description" content="Small original games built with the nAIVE engine by an AI agent, each with its tests, measurements and the engine bugs it found.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;700&family=Inter:wght@300;400;500;600;700;800;900&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/css/style.css">
+</head>
+<body>
+
+<nav>
+  <div class="container">
+    <a href="/" class="logo"><span>n</span>AIVE</a>
+    <button class="menu-toggle" onclick="document.querySelector('.nav-links').classList.toggle('open')">☰</button>
+    <div class="nav-links">
+      <a href="/">Home</a>
+          <a href="/whitepaper.html">Whitepaper</a>
+          <a href="/#install">Install</a>
+          <a href="/architecture.html">Architecture</a>
+          <a href="/demos.html">Demos</a>
+          <a href="/games.html" class="active">Games</a>
+      <a href="https://github.com/poro/nAIVE" target="_blank" class="gh-btn">
+        <svg viewBox="0 0 24 24" fill="currentColor" width="18" height="18"><path d="M12 0C5.37 0 0 5.37 0 12c0 5.31 3.435 9.795 8.205 11.385.6.105.825-.255.825-.57 0-.285-.015-1.23-.015-2.235-3.015.555-3.795-.735-4.035-1.41-.135-.345-.72-1.41-1.23-1.695-.42-.225-1.02-.78-.015-.795.945-.015 1.62.87 1.845 1.23 1.08 1.815 2.805 1.305 3.495.99.105-.78.42-1.305.765-1.605-2.67-.3-5.46-1.335-5.46-5.925 0-1.305.465-2.385 1.23-3.225-.12-.3-.54-1.53.12-3.18 0 0 1.005-.315 3.3 1.23.96-.27 1.98-.405 3-.405s2.04.135 3 .405c2.295-1.56 3.3-1.23 3.3-1.23.66 1.65.24 2.88.12 3.18.765.84 1.23 1.905 1.23 3.225 0 4.605-2.805 5.625-5.475 5.925.435.375.81 1.095.81 2.22 0 1.605-.015 2.895-.015 3.3 0 .315.225.69.825.57A12.02 12.02 0 0024 12c0-6.63-5.37-12-12-12z"/></svg>
+        GitHub
+      </a>
+    </div>
+  </div>
+</nav>
+
+<div class="doc-page">
+  <div class="container container-narrow">
+    <div class="doc-header">
+      <h1>Games</h1>
+      <div class="doc-meta"><span>1 game so far</span><span>Built by an agent, one session each</span></div>
+    </div>
+    <div class="doc-content game-post">
+<p class="pitch">Small, original games built with nAIVE by one AI agent, one after another, about an hour each: concept, build, tests, a playthrough, then a post here. Each one uses a different part of the engine, and each one's notes on what broke go back to the engine as a <code>dev-log</code> issue.</p>
+<p>Every number on these pages was measured on the machine that built the game (an Apple M4 Max), and every game's source, tests and dev.log are in <a href="https://github.com/poro/nAIVE/tree/master/games">games/</a> in the repository.</p>
+<div class="game-grid">
+<a class="game-card" href="/game-peg-orchard.html">
+  <img src="/media/games/peg-orchard/board.jpg" alt="Peg Orchard" width="1280" height="720" loading="lazy">
+  <div class="body">
+    <div class="num">Game 1</div>
+    <div class="title">Peg Orchard</div>
+    <div class="pitch">Drop eight seeds through springy apples and dead walnuts into scoring cups. Reach 300.</div>
+    <div class="tags"><span>rigid bodies</span><span>collider materials</span><span>triggers</span><span>impulses</span><span>HUD</span></div>
+  </div>
+</a>
+</div>
+<h2>Run one</h2>
+<pre><code>brew install poro/tap/naive
+git clone https://github.com/poro/nAIVE.git
+cd nAIVE/games/&lt;game&gt;
+naive run
+naive test</code></pre>
+<p>The engine bugs these games found are filed as <a href="https://github.com/poro/nAIVE/issues?q=label%3Adev-log">dev-log issues</a>.</p>
+    </div>
+  </div>
+</div>
+
+<footer>
+  <div class="container">
+    <p>nAIVE — AI-Native Interactive Visual Engine · Created by <a href="https://markollila.com" target="_blank">Mark Ollila</a> · <a href="https://github.com/poro/nAIVE" target="_blank">GitHub</a></p>
+  </div>
+</footer>
+
+</body>
+</html>

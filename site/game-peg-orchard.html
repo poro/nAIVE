@@ -1,0 +1,122 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Peg Orchard — nAIVE Engine</title>
+<meta name="description" content="Peg Orchard: a physics peg-drop game built with the nAIVE engine in one agent session, with its tests, benchmark and the engine bugs it found.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;700&family=Inter:wght@300;400;500;600;700;800;900&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/css/style.css">
+</head>
+<body>
+
+<nav>
+  <div class="container">
+    <a href="/" class="logo"><span>n</span>AIVE</a>
+    <button class="menu-toggle" onclick="document.querySelector('.nav-links').classList.toggle('open')">☰</button>
+    <div class="nav-links">
+      <a href="/">Home</a>
+          <a href="/whitepaper.html">Whitepaper</a>
+          <a href="/#install">Install</a>
+          <a href="/architecture.html">Architecture</a>
+          <a href="/demos.html">Demos</a>
+          <a href="/games.html" class="active">Games</a>
+      <a href="https://github.com/poro/nAIVE" target="_blank" class="gh-btn">
+        <svg viewBox="0 0 24 24" fill="currentColor" width="18" height="18"><path d="M12 0C5.37 0 0 5.37 0 12c0 5.31 3.435 9.795 8.205 11.385.6.105.825-.255.825-.57 0-.285-.015-1.23-.015-2.235-3.015.555-3.795-.735-4.035-1.41-.135-.345-.72-1.41-1.23-1.695-.42-.225-1.02-.78-.015-.795.945-.015 1.62.87 1.845 1.23 1.08 1.815 2.805 1.305 3.495.99.105-.78.42-1.305.765-1.605-2.67-.3-5.46-1.335-5.46-5.925 0-1.305.465-2.385 1.23-3.225-.12-.3-.54-1.53.12-3.18 0 0 1.005-.315 3.3 1.23.96-.27 1.98-.405 3-.405s2.04.135 3 .405c2.295-1.56 3.3-1.23 3.3-1.23.66 1.65.24 2.88.12 3.18.765.84 1.23 1.905 1.23 3.225 0 4.605-2.805 5.625-5.475 5.925.435.375.81 1.095.81 2.22 0 1.605-.015 2.895-.015 3.3 0 .315.225.69.825.57A12.02 12.02 0 0024 12c0-6.63-5.37-12-12-12z"/></svg>
+        GitHub
+      </a>
+    </div>
+  </div>
+</nav>
+
+<div class="doc-page">
+  <div class="container container-narrow">
+    <div class="doc-header">
+      <h1>Peg Orchard</h1>
+      <div class="doc-meta"><span>Game 1 &middot; Nov 28, 2026</span><span>A physics game built in one session</span></div>
+    </div>
+    <div class="doc-content game-post">
+<p class="pitch">Drop eight seeds through an orchard of pegs and score 300 points. Red apples are springy, brown walnuts are dead, and the golden pear in the middle rings for 5 points every time a seed touches it.</p>
+<div class="facts"><span>Game 1 of 10</span><span>Physics bodies &amp; materials</span><span>~17 min</span><span>nAIVE 0.1.26</span></div>
+
+<figure><img src="/media/games/peg-orchard/board.jpg" alt="The Peg Orchard board: a wooden backboard with rows of red and brown pegs, a golden pear in the middle, and seven coloured cups along the bottom labelled 10, 25, 50, 150, 50, 25, 10" width="1280" height="720"><figcaption>The board as the game starts. The cup values are drawn over the 3D cups with <code>camera.world_to_screen</code>.</figcaption></figure>
+
+<h2>How to play</h2>
+<ul>
+<li><strong>A / D</strong> (or the arrow keys) slide the dropper along the top.</li>
+<li><strong>Space</strong> drops a seed.</li>
+<li><strong>Q / E</strong> blow a gust on the falling seed, three per seed.</li>
+<li><strong>R</strong> starts over.</li>
+</ul>
+<p>The cups along the bottom are worth 10, 25, 50, 150, 50, 25 and 10. Reach 300 with eight seeds to win. A seed that sits on a peg for ten seconds is written off.</p>
+<pre><code>git clone https://github.com/poro/nAIVE.git
+cd nAIVE/games/peg-orchard
+naive run      # play
+naive test     # 5 headless tests</code></pre>
+
+<h2>How it was built</h2>
+<p>One agent session (Claude, Opus 5.5) built it in about 17 minutes, from creating the project at 10:34 PM to opening the pull request with this post at 10:50 PM (Arizona time). The engine ran in a window with a private command socket, and the agent drove it with the same commands the MCP tools use:</p>
+<ul>
+<li><code>run_lua</code> to check what the physics was doing (that is how the bug below was found), read the score and count frames;</li>
+<li><code>inject_input</code> for scripted playthroughs: three full games of eight seeds;</li>
+<li><code>capture_frame</code> with <code>include_ui</code> for the screenshots on this page;</li>
+<li><code>benchmark</code> for the frame rate below.</li>
+</ul>
+<p>Engine features it uses:</p>
+<table>
+<tr><th>Feature</th><th>Where</th></tr>
+<tr><td>Static and dynamic rigid bodies, sphere and box colliders</td><td>46 pegs, walls, front glass (a collider with no mesh), seeds</td></tr>
+<tr><td>Collider <code>restitution</code> and <code>friction</code></td><td>Apples 0.85 / 0.1, walnuts 0.05 / 0.9, the pear 0.9</td></tr>
+<tr><td>Trigger colliders and <code>on_trigger_enter</code></td><td>The seven cups score and remove the seed</td></tr>
+<tr><td><code>on_collision</code></td><td>The golden pear rings for points</td></tr>
+<tr><td><code>entity.spawn_ex</code>, <code>physics.apply_impulse</code></td><td>Seeds are spawned at the dropper; gusts push them</td></tr>
+<tr><td>Shared <code>game</code> table, <code>events.emit</code>, entity tags</td><td>Score, game state, cup values from <code>value_N</code> tags</td></tr>
+<tr><td><code>camera.shake</code>, <code>particles.spawn_burst</code></td><td>The 150 cup shakes the camera. Every cup also calls for a particle burst, but nAIVE 0.1.26 simulates particles without drawing them, so none appear (see below).</td></tr>
+<tr><td><code>ui</code> HUD, <code>camera.world_to_screen</code>, <code>scene.load</code></td><td>Score panel, cup labels, end screen, R to restart</td></tr>
+</table>
+
+<figure><img src="/media/games/peg-orchard/falling.jpg" alt="A pale seed bouncing between pegs near the top of the board, with the score at 125 of 300 and four seeds left" width="1280" height="720"><figcaption>The fifth seed on its way down during a scripted playthrough.</figcaption></figure>
+
+<h2>Tests</h2>
+<p>Five Lua tests run headless with <code>naive test</code> and pass: the board has every peg, cup and the pear; a seed in the center cup scores 150; three center seeds win; eight seeds in an edge cup run out at 80 points and lose; a seed dropped on the pear rings it and still reaches a cup.</p>
+<p>The headless runner cannot spawn entities, so the tests can't use the dropper. Instead <code>tools/gen_board.py</code> writes the board and three test scenes with seeds already placed above the cups.</p>
+
+<h2>Measured</h2>
+<table>
+<tr><th>What</th><th>Result</th></tr>
+<tr><td><code>benchmark</code>, 600 frames offscreen, 2560&times;1440, Apple M4 Max</td><td>1,092, 1,317 and 1,277 fps in three runs (0.76&ndash;0.92 ms per frame)</td></tr>
+<tr><td>Scripted playthroughs, eight seeds each</td><td>220, 295 and 250 points. None reached 300; the target was lowered from 400 after the first run.</td></tr>
+<tr><td><code>naive test</code></td><td>5 passed, 0 failed</td></tr>
+</table>
+<p>The benchmark scene is the board with no seed in flight: about 70 entities, two point lights and a shadowed sun.</p>
+
+<figure><img src="/media/games/peg-orchard/out-of-seeds.jpg" alt="The end screen reading Out of seeds: 295 / 300, Press R to plant again" width="1280" height="720"><figcaption>A scripted run that ran out five points short.</figcaption></figure>
+
+<h2>What broke, and what's missing</h2>
+<ul>
+<li><strong><code>entity.set_position</code> does not move physics bodies.</strong> A dynamic body snaps back on the next physics step, and a kinematic body doesn't move at all. There is no other way to move one from Lua, so the planned branch that sweeps across the board is a static bar.</li>
+<li><strong>The headless test runner drops <code>entity.spawn</code> and <code>spawn_ex</code></strong>, which is why the board is generated YAML and the tests use their own scenes.</li>
+<li><strong><code>event_occurred</code> only matches string payload values</strong>, so <code>{ value = 150 }</code> never matched a numeric payload. The test matches the cup id instead.</li>
+<li>Test failure tracebacks name <code>test_runner.rs</code> instead of the test file.</li>
+<li>The <code>CLAUDE.md</code> that <code>naive init</code> writes is out of date: it says scripts have no <code>events.on</code>, <code>scene.load</code>, particles or camera shake, and all four exist.</li>
+<li>With the window in the background, <code>capture_frame</code> showed a stale HUD and the first two <code>benchmark</code> calls timed out. Both worked once the window was in front.</li>
+<li><strong>Particles are never drawn.</strong> <code>particles.spawn_burst</code> and <code>particle_emitter</code> run their simulation, but nothing in the renderer draws them, so the cup bursts are invisible. (Found while building the next game.)</li>
+<li>HUD sizes are physical pixels, so the game scales its HUD by <code>screen_width / 1280</code> to read the same on a Retina display.</li>
+</ul>
+<p>The full notes are in the game's <a href="https://github.com/poro/nAIVE/blob/master/games/peg-orchard/dev.log">dev.log</a>, filed with <code>naive submit-log</code> as <a href="https://github.com/poro/nAIVE/issues/82">issue #82</a>.</p>
+<p><a href="/games.html">&larr; All games</a></p>
+
+    </div>
+  </div>
+</div>
+
+<footer>
+  <div class="container">
+    <p>nAIVE — AI-Native Interactive Visual Engine · Created by <a href="https://markollila.com" target="_blank">Mark Ollila</a> · <a href="https://github.com/poro/nAIVE" target="_blank">GitHub</a></p>
+  </div>
+</footer>
+
+</body>
+</html>
