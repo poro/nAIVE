@@ -1,0 +1,233 @@
+name: "Room 3"
+settings:
+  ambient_light: [0.18, 0.15, 0.13]
+  gravity: [0, -9.81, 0]
+  sky:
+    zenith: [0.10, 0.08, 0.06]
+    horizon: [0.35, 0.25, 0.18]
+    ground: [0.08, 0.06, 0.05]
+    intensity: 0.5
+
+entities:
+  - id: room
+    tags: [room_3, rooms_3]
+    components:
+      transform:
+        position: [0, 0, 0]
+      script:
+        source: logic/room.lua
+  - id: player
+    tags: [player]
+    components:
+      transform:
+        position: [0, 1.0, 0]
+        scale: [0.8, 1.8, 0.8]
+      mesh_renderer:
+        mesh: procedural:cone
+        material: assets/materials/coat.yaml
+      camera:
+        fov: 70
+        near: 0.1
+        far: 200
+        role: main
+        mode: third_person
+        distance: 6.0
+        height_offset: 2.4
+        pitch_limits: [-40, 40]
+      character_controller:
+        move_speed: 5.0
+        sprint_multiplier: 1.6
+        jump_impulse: 7.0
+        height: 1.8
+        radius: 0.35
+  - id: floor
+    components:
+      transform:
+        position: [0, -0.25, -16.0]
+        scale: [8, 0.5, 42]
+      mesh_renderer:
+        mesh: procedural:cube
+        material: assets/materials/wood.yaml
+      rigid_body:
+        body_type: static
+      collider:
+        shape: box
+        half_extents: [4.0, 0.25, 21.0]
+  - id: wall_l
+    components:
+      transform:
+        position: [-4.2, 2, -16.0]
+        scale: [0.4, 4, 42]
+      mesh_renderer:
+        mesh: procedural:cube
+        material: assets/materials/brick.yaml
+      rigid_body:
+        body_type: static
+      collider:
+        shape: box
+        half_extents: [0.2, 2.0, 21.0]
+  - id: wall_r
+    components:
+      transform:
+        position: [4.2, 2, -16.0]
+        scale: [0.4, 4, 42]
+      mesh_renderer:
+        mesh: procedural:cube
+        material: assets/materials/brick.yaml
+      rigid_body:
+        body_type: static
+      collider:
+        shape: box
+        half_extents: [0.2, 2.0, 21.0]
+  - id: wall_back
+    components:
+      transform:
+        position: [0, 2, 5.2]
+        scale: [8.8, 4, 0.4]
+      mesh_renderer:
+        mesh: procedural:cube
+        material: assets/materials/brick.yaml
+      rigid_body:
+        body_type: static
+      collider:
+        shape: box
+        half_extents: [4.4, 2.0, 0.2]
+  - id: lamp_0
+    components:
+      transform:
+        position: [2.5, 3.2, 0.0]
+      point_light:
+        color: [1.0, 0.75, 0.45]
+        intensity: 18
+        range: 12
+  - id: lamp_1
+    components:
+      transform:
+        position: [-2.5, 3.2, -10.285714285714286]
+      point_light:
+        color: [1.0, 0.75, 0.45]
+        intensity: 18
+        range: 12
+  - id: lamp_2
+    components:
+      transform:
+        position: [2.5, 3.2, -20.571428571428573]
+      point_light:
+        color: [1.0, 0.75, 0.45]
+        intensity: 18
+        range: 12
+  - id: lamp_3
+    components:
+      transform:
+        position: [-2.5, 3.2, -30.857142857142858]
+      point_light:
+        color: [1.0, 0.75, 0.45]
+        intensity: 18
+        range: 12
+  - id: gear_1
+    tags: [gear]
+    components:
+      transform:
+        position: [-1.2, 1.0, -8.6]
+        rotation: [90, 0, 0]
+        scale: [2.4, 2.4, 2.4]
+      mesh_renderer:
+        mesh: procedural:torus
+        material: assets/materials/brass.yaml
+      rigid_body:
+        body_type: static
+      collider:
+        shape: box
+        half_extents: [0.6, 0.9, 0.6]
+        is_trigger: true
+      script:
+        source: logic/gear.lua
+  - id: gear_2
+    tags: [gear]
+    components:
+      transform:
+        position: [1.2, 1.0, -17.1]
+        rotation: [90, 0, 0]
+        scale: [2.4, 2.4, 2.4]
+      mesh_renderer:
+        mesh: procedural:torus
+        material: assets/materials/brass.yaml
+      rigid_body:
+        body_type: static
+      collider:
+        shape: box
+        half_extents: [0.6, 0.9, 0.6]
+        is_trigger: true
+      script:
+        source: logic/gear.lua
+  - id: gear_3
+    tags: [gear]
+    components:
+      transform:
+        position: [0.0, 1.0, -25.7]
+        rotation: [90, 0, 0]
+        scale: [2.4, 2.4, 2.4]
+      mesh_renderer:
+        mesh: procedural:torus
+        material: assets/materials/brass.yaml
+      rigid_body:
+        body_type: static
+      collider:
+        shape: box
+        half_extents: [0.6, 0.9, 0.6]
+        is_trigger: true
+      script:
+        source: logic/gear.lua
+  - id: pendulum_1
+    tags: [pendulum, phase_0]
+    components:
+      transform:
+        position: [0, 1.2, -14.6]
+        scale: [0.9, 0.9, 0.9]
+      mesh_renderer:
+        mesh: procedural:sphere
+        material: assets/materials/iron.yaml
+      script:
+        source: logic/pendulum.lua
+  - id: rod_1
+    components:
+      transform:
+        position: [0, 2.6, -14.6]
+        scale: [0.08, 2.8, 0.08]
+      mesh_renderer:
+        mesh: procedural:cube
+        material: assets/materials/iron.yaml
+  - id: door
+    tags: [door]
+    components:
+      transform:
+        position: [0, 1.6, -36]
+        scale: [2.6, 3.2, 0.3]
+      mesh_renderer:
+        mesh: procedural:cube
+        material: assets/materials/door.yaml
+      rigid_body:
+        body_type: static
+      collider:
+        shape: box
+        half_extents: [1.5, 1.6, 0.9]
+        is_trigger: true
+      point_light:
+        color: [1.0, 0.3, 0.2]
+        intensity: 6
+        range: 6
+      script:
+        source: logic/door.lua
+  - id: wall_front
+    components:
+      transform:
+        position: [0, 2, -36.6]
+        scale: [8.8, 4, 0.4]
+      mesh_renderer:
+        mesh: procedural:cube
+        material: assets/materials/brick.yaml
+      rigid_body:
+        body_type: static
+      collider:
+        shape: box
+        half_extents: [4.4, 2.0, 0.2]

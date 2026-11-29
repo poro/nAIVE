@@ -1,0 +1,52 @@
+# Dev Log — The Clockmaker's Rooms
+
+## Engine Version
+nAIVE v0.1.26 (Homebrew build), macOS, Apple M4 Max
+
+## Game Type
+A short run through five scenes: a title card, three rooms (collect three
+gears to unlock each door; room 2 has swinging pendulums) and an end card
+with the run's totals.
+
+## Agent
+Claude (Opus 5.5) in Claude Code, working alone; engine driven over the
+command socket.
+
+## Date
+2026-11-29, 11:22 to about 11:35 AM Arizona time.
+
+---
+
+## What Worked Well
+- `scene.load` from a door trigger moves the run from scene to scene, and
+  the shared `game` table survives every load, so time, gears and resets
+  carry from the title through three rooms to the end card with no saving.
+- Each scene is self-contained (its own entities and scripts), and a room
+  entity's tags say which room it is.
+- The headless tests walk the player from the title through room 1 into
+  room 2 and check the carried totals.
+
+## Pain Points
+- **Events emitted in the frame of a `scene.load` are lost** to the test's
+  event log (`door.opened`, `room.reset`), so those tests follow counters in
+  `game` instead.
+- Kinematic pendulums would be the natural build, but `entity.set_position`
+  can't move kinematic bodies in 0.1.26 (fixed in #84), so the pendulums
+  are plain entities with a distance check in Lua.
+- `capture_frame` with `include_ui` again came back without the HUD for
+  some captures (the title card) even after a `benchmark` frame, and the
+  engine stalled several times while its window wasn't visible.
+- The autopilot can't time pendulums: it got through rooms 1 and 2 with
+  four resets and stalled in room 3.
+
+## Performance Notes
+- `benchmark`, 300 frames offscreen at 2560x1440, room 2: 1,184, 1,126
+  and 867 fps.
+
+## Overall Rating
+Rating: 4/5
+Notes: Multi-scene flow with state in `game` is simple and works; the lost
+events at scene changes were the trap.
+
+
+## Submitted: 2026-11-29 10:30 — https://github.com/poro/nAIVE/issues/100

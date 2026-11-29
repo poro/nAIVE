@@ -1,0 +1,8 @@
+events:
+  run.started: {description: "A run began from the title", fields: []}
+  room.entered: {description: "A room scene loaded", fields: [room]}
+  room.gear: {description: "A gear was taken", fields: [gear]}
+  room.reset: {description: "A pendulum caught the player; the room restarts", fields: [room]}
+  door.locked: {description: "The door is still locked", fields: [room]}
+  door.opened: {description: "The door opened to the next scene", fields: [room]}
+  run.finished: {description: "The end card loaded", fields: [time]}

@@ -1,0 +1,170 @@
+name: "The Clockmaker's Rooms: done"
+settings:
+  ambient_light: [0.25, 0.2, 0.16]
+  gravity: [0, -9.81, 0]
+  sky:
+    zenith: [0.10, 0.08, 0.06]
+    horizon: [0.35, 0.25, 0.18]
+    ground: [0.08, 0.06, 0.05]
+    intensity: 0.5
+
+entities:
+  - id: director
+    components:
+      transform:
+        position: [0, 0, 0]
+      script:
+        source: logic/ending.lua
+  - id: main_camera
+    components:
+      transform:
+        position: [0, 4, 10]
+        rotation: [-12, 0, 0]
+      camera:
+        fov: 55
+        near: 0.1
+        far: 200
+        role: main
+  - id: lamp
+    components:
+      transform:
+        position: [2, 6, 4]
+      point_light:
+        color: [1.0, 0.8, 0.55]
+        intensity: 40
+        range: 30
+  - id: floor
+    components:
+      transform:
+        position: [0, -0.25, 0]
+        scale: [30, 0.5, 30]
+      mesh_renderer:
+        mesh: procedural:cube
+        material: assets/materials/wood.yaml
+  - id: clock_face
+    components:
+      transform:
+        position: [0, 3.2, -2]
+        rotation: [90, 0, 0]
+        scale: [5, 0.3, 5]
+      mesh_renderer:
+        mesh: procedural:cylinder
+        material: assets/materials/brass.yaml
+  - id: tick_0
+    components:
+      transform:
+        position: [0.00, 5.30, -1.75]
+        scale: [0.18, 0.18, 0.1]
+      mesh_renderer:
+        mesh: procedural:cube
+        material: assets/materials/iron.yaml
+  - id: tick_1
+    components:
+      transform:
+        position: [1.05, 5.02, -1.75]
+        scale: [0.18, 0.18, 0.1]
+      mesh_renderer:
+        mesh: procedural:cube
+        material: assets/materials/iron.yaml
+  - id: tick_2
+    components:
+      transform:
+        position: [1.82, 4.25, -1.75]
+        scale: [0.18, 0.18, 0.1]
+      mesh_renderer:
+        mesh: procedural:cube
+        material: assets/materials/iron.yaml
+  - id: tick_3
+    components:
+      transform:
+        position: [2.10, 3.20, -1.75]
+        scale: [0.18, 0.18, 0.1]
+      mesh_renderer:
+        mesh: procedural:cube
+        material: assets/materials/iron.yaml
+  - id: tick_4
+    components:
+      transform:
+        position: [1.82, 2.15, -1.75]
+        scale: [0.18, 0.18, 0.1]
+      mesh_renderer:
+        mesh: procedural:cube
+        material: assets/materials/iron.yaml
+  - id: tick_5
+    components:
+      transform:
+        position: [1.05, 1.38, -1.75]
+        scale: [0.18, 0.18, 0.1]
+      mesh_renderer:
+        mesh: procedural:cube
+        material: assets/materials/iron.yaml
+  - id: tick_6
+    components:
+      transform:
+        position: [0.00, 1.10, -1.75]
+        scale: [0.18, 0.18, 0.1]
+      mesh_renderer:
+        mesh: procedural:cube
+        material: assets/materials/iron.yaml
+  - id: tick_7
+    components:
+      transform:
+        position: [-1.05, 1.38, -1.75]
+        scale: [0.18, 0.18, 0.1]
+      mesh_renderer:
+        mesh: procedural:cube
+        material: assets/materials/iron.yaml
+  - id: tick_8
+    components:
+      transform:
+        position: [-1.82, 2.15, -1.75]
+        scale: [0.18, 0.18, 0.1]
+      mesh_renderer:
+        mesh: procedural:cube
+        material: assets/materials/iron.yaml
+  - id: tick_9
+    components:
+      transform:
+        position: [-2.10, 3.20, -1.75]
+        scale: [0.18, 0.18, 0.1]
+      mesh_renderer:
+        mesh: procedural:cube
+        material: assets/materials/iron.yaml
+  - id: tick_10
+    components:
+      transform:
+        position: [-1.82, 4.25, -1.75]
+        scale: [0.18, 0.18, 0.1]
+      mesh_renderer:
+        mesh: procedural:cube
+        material: assets/materials/iron.yaml
+  - id: tick_11
+    components:
+      transform:
+        position: [-1.05, 5.02, -1.75]
+        scale: [0.18, 0.18, 0.1]
+      mesh_renderer:
+        mesh: procedural:cube
+        material: assets/materials/iron.yaml
+  - id: hand_hour
+    tags: [hand_1]
+    components:
+      transform:
+        position: [0, 3.2, -1.7]
+        scale: [0.16, 1.2, 0.08]
+      mesh_renderer:
+        mesh: procedural:cube
+        material: assets/materials/iron.yaml
+      script:
+        source: logic/hand.lua
+  - id: hand_minute
+    tags: [hand_12]
+    components:
+      transform:
+        position: [0, 3.2, -1.68]
+        scale: [0.1, 1.8, 0.06]
+      mesh_renderer:
+        mesh: procedural:cube
+        material: assets/materials/iron.yaml
+      script:
+        source: logic/hand.lua
