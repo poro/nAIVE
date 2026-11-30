@@ -55,6 +55,15 @@
 naive run
 naive test     # 7 headless tests</code></pre>
 
+<h2>What makes it fun</h2>
+<ul class="fun">
+<li><strong>The hook:</strong> Planning a route against the clock. The courtyard dims as time runs out, and each lamp you light adds its own pool of light.</li>
+<li><strong>Your choice:</strong> Wind lanes cost 5 seconds each, so you plan your route around them. The rooftop lamp is the detour: up the crates, or the long, safe ramp. Gold markers hang over the lamps still dark.</li>
+<li><strong>The pressure:</strong> 75 seconds for six lamps. The autopilot finished with 40 seconds left, but it already knew the route.</li>
+<li><strong>Where it&rsquo;s thin:</strong> The sky itself can&rsquo;t change from Lua, so dusk is a big light fading rather than the sky darkening. In 0.1.26 jumps never left the ground at the game window&rsquo;s frame rate (fixed after it), so the crate route didn&rsquo;t work when the game was built.</li>
+</ul>
+<p class="fun-note">So far only scripted bots have played these games, so this is what each one is built to make fun, not a player&rsquo;s verdict.</p>
+
 <h2>How it was built</h2>
 <p>About 20 minutes from creating the project at 10:55 PM to the pull request (Arizona time), interleaved with fixing the jump bug below in the engine. The courtyard and four test scenes are written by <code>tools/gen_courtyard.py</code>; the rules are three Lua scripts.</p>
 <table>

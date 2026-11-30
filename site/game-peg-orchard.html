@@ -56,6 +56,15 @@ cd nAIVE/games/peg-orchard
 naive run      # play
 naive test     # 5 headless tests</code></pre>
 
+<h2>What makes it fun</h2>
+<ul class="fun">
+<li><strong>The hook:</strong> Each drop is part aim, part luck. A seed that clips a red apple gets flung sideways, a brown walnut swallows its speed, and the golden pear in the middle pays 5 points every time a seed rattles off it.</li>
+<li><strong>Your choice:</strong> Where to drop from, and when to spend the three gusts each seed gets. A late gust that tips a seed into the 150 cup feels like a real save.</li>
+<li><strong>The pressure:</strong> 300 points from eight seeds. Scripted runs scored 220, 250 and 295, so a game usually comes down to the last seed.</li>
+<li><strong>Where it&rsquo;s thin:</strong> Once you know to aim for the middle, there isn&rsquo;t much more to learn. The moving branch meant to add that became a static bar because of an engine bug (fixed after 0.1.26).</li>
+</ul>
+<p class="fun-note">So far only scripted bots have played these games, so this is what each one is built to make fun, not a player&rsquo;s verdict.</p>
+
 <h2>How it was built</h2>
 <p>One agent session (Claude, Opus 5.5) built it in about 17 minutes, from creating the project at 10:34 PM to opening the pull request with this post at 10:50 PM (Arizona time). The engine ran in a window with a private command socket, and the agent drove it with the same commands the MCP tools use:</p>
 <ul>

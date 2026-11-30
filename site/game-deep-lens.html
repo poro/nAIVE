@@ -53,6 +53,15 @@
 naive run
 naive test     # 7 headless tests</code></pre>
 
+<h2>What makes it fun</h2>
+<ul class="fun">
+<li><strong>The hook:</strong> It&rsquo;s calm, and it&rsquo;s the best-looking of the ten. You swim among drifting, pulsing jellyfish made of glowing splats and line up shots.</li>
+<li><strong>Your choice:</strong> Eight frames, so every press of the shutter counts. Spend film on the common lantern jellies, or swim off to find a rare siphon chain worth 60? Centring the jelly and shooting from 4 to 10&nbsp;m score more, and the first photo of each species earns a bonus.</li>
+<li><strong>The pressure:</strong> 180 seconds of air and a target of 300. The bot, which knows where every jelly is, scored 381 and 387, which is why the target went up from 250.</li>
+<li><strong>Where it&rsquo;s thin:</strong> The jellies drift in fixed loops around their homes and never react to you.</li>
+</ul>
+<p class="fun-note">So far only scripted bots have played these games, so this is what each one is built to make fun, not a player&rsquo;s verdict.</p>
+
 <h2>How it was built</h2>
 <p>About 25 minutes of work in two sittings: the splats, scripts and tests on the night of Nov 28 (from 11:36 PM, when the overnight run stopped), then the first run in the engine, tuning and this post the next morning (10:41 to 11:00 AM, Arizona time).</p>
 <p><code>tools/gen_splats.py</code> writes four PLY files in the layout 3D Gaussian Splatting trainers use (colour as a spherical-harmonics base term, opacity as a logit, scale as a log), and the engine loads them as they are:</p>

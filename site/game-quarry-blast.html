@@ -53,6 +53,14 @@
 naive run
 naive test     # 5 headless tests</code></pre>
 
+<h2>What makes it fun</h2>
+<ul class="fun">
+<li><strong>The hook:</strong> The payoff of physics. Blocks fly, the camera shakes, and the towers come down.</li>
+<li><strong>Your choice:</strong> Where to set each charge. One under each tower is the obvious plan. The towers stand 4&nbsp;m apart and a charge reaches 3.5&nbsp;m, so one charge set between two towers can reach both. Nobody has tested whether that scores better.</li>
+<li><strong>Where it&rsquo;s thin:</strong> Too easy. The obvious plan cleared 16 of 24 blocks in the headless test (exactly the target) and all 24 in the engine, so the game needs a higher target or fewer charges.</li>
+</ul>
+<p class="fun-note">So far only scripted bots have played these games, so this is what each one is built to make fun, not a player&rsquo;s verdict.</p>
+
 <h2>How it was built</h2>
 <p>About 11 minutes from creating the project at 11:29 AM (Arizona time) to a finished game, tests and post. <code>tools/gen_quarry.py</code> stacks 24 dynamic box bodies in three towers of eight; one Lua script does the rest.</p>
 <table>

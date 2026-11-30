@@ -251,3 +251,6 @@ footer a{color:var(--text2)}
 .game-card .pitch{color:var(--text2);font-size:0.9rem;margin-bottom:10px}
 .game-card .tags span{font-family:var(--mono);font-size:0.68rem;background:var(--bg3);color:var(--cyan);padding:3px 8px;border-radius:4px;margin:0 6px 6px 0;display:inline-block}
 @media(max-width:900px){.game-grid{grid-template-columns:1fr}}
+.game-post ul.fun li{margin-bottom:8px}
+.game-post .fun-note{color:var(--text3);font-size:0.85rem;margin:-4px 0 28px}
+.game-card .fun{color:var(--text);font-size:0.88rem;margin:-4px 0 10px;padding-left:10px;border-left:2px solid var(--accent)}
