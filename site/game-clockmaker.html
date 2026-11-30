@@ -54,6 +54,14 @@
 naive run
 naive test     # 5 headless tests</code></pre>
 
+<h2>What makes it fun</h2>
+<ul class="fun">
+<li><strong>The hook:</strong> Timing your run past swinging pendulums, with your time, gears and resets totalled on the end card for you to beat.</li>
+<li><strong>Your choice:</strong> In room 2, two of the three gears sit inside a pendulum&rsquo;s swing, so you choose between a risky grab and waiting for it to pass. A hit sends you back to the start of the room and adds 5 seconds.</li>
+<li><strong>Where it&rsquo;s thin:</strong> Three short corridors. It&rsquo;s mostly a demonstration of moving between scenes, and the thinnest game of the ten.</li>
+</ul>
+<p class="fun-note">So far only scripted bots have played these games, so this is what each one is built to make fun, not a player&rsquo;s verdict.</p>
+
 <h2>How it was built</h2>
 <p>About 13 minutes from creating the project at 11:22 AM (Arizona time) to a finished game, tests and post. <code>tools/gen_rooms.py</code> writes five scenes, and they hand over to each other with <code>scene.load</code>:</p>
 <table>

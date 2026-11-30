@@ -53,6 +53,14 @@
 naive run
 naive test     # 6 headless tests</code></pre>
 
+<h2>What makes it fun</h2>
+<ul class="fun">
+<li><strong>The hook:</strong> Managing energy. Diving buys speed, climbing spends it, and below about 9&nbsp;m/s the nose drops. Finding a column of rising motes and riding it up feels like a small win.</li>
+<li><strong>Your choice:</strong> Take the next ring now, or circle in a thermal first to gain height.</li>
+<li><strong>Where it&rsquo;s thin:</strong> On the first course the bot couldn&rsquo;t turn tightly enough and circled, so the rings were made bigger and the turns gentler. Now it flies all eight in 14 to 15 seconds, which may be too short for a person.</li>
+</ul>
+<p class="fun-note">So far only scripted bots have played these games, so this is what each one is built to make fun, not a player&rsquo;s verdict.</p>
+
 <h2>How it was built</h2>
 <p>About 13 minutes from creating the project at 11:12 AM (Arizona time) to a finished game, tests and post. One Lua script does it all at start-up, with <code>mesh.create</code> and <code>entity.spawn("&hellip;", "runtime:&hellip;")</code>:</p>
 <table>

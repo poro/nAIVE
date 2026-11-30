@@ -54,6 +54,14 @@
 naive run
 naive test     # 5 headless tests</code></pre>
 
+<h2>What makes it fun</h2>
+<ul class="fun">
+<li><strong>The hook:</strong> The flow of a rhythm game. Lanterns rise to the line, you hit D, F, J or K in time, and every hit sends a real 3D lantern floating up behind the lanes.</li>
+<li><strong>The scoring:</strong> Perfect within 0.05&nbsp;s, good within 0.13&nbsp;s, a combo multiplier up to 3&times;, and 60 lanterns that come closer together as the song goes on.</li>
+<li><strong>Where it&rsquo;s thin:</strong> The weakest point in the series: there&rsquo;s no real song. Notes follow the game clock over a river drone, because the engine can&rsquo;t schedule sound against game time or report where the music is. Rhythm games depend on the music.</li>
+</ul>
+<p class="fun-note">So far only scripted bots have played these games, so this is what each one is built to make fun, not a player&rsquo;s verdict.</p>
+
 <h2>How it was built</h2>
 <p>About 7 minutes from creating the project at 11:08 AM (Arizona time) to a finished game, tests and post. One Lua script draws and runs everything; a fixed linear congruential generator makes the 60-lantern chart the same every time. <code>tools/gen_sounds.py</code> synthesizes a note for each lane, a miss thud and the river drone.</p>
 <table>

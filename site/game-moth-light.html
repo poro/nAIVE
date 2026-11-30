@@ -54,6 +54,15 @@
 naive run
 naive test     # 7 headless tests</code></pre>
 
+<h2>What makes it fun</h2>
+<ul class="fun">
+<li><strong>The hook:</strong> The spectacle. Thousands of glowing moths stream across the water, and one sweep of the beam cuts a gap through them.</li>
+<li><strong>Your choice:</strong> The beam overheats after 2.5 seconds, so you burn in short bursts and choose which stream to cut. The three flares per wave are for moths already piled up at the tower.</li>
+<li><strong>The pressure:</strong> Wave 3 sends 10,000 moths from six directions at once. The bot won both final runs with the lamp at about 41%.</li>
+<li><strong>Where it&rsquo;s thin:</strong> Sweeping the beam in circles works well: the bot can&rsquo;t aim, it only sweeps, and it still won every wave.</li>
+</ul>
+<p class="fun-note">So far only scripted bots have played these games, so this is what each one is built to make fun, not a player&rsquo;s verdict.</p>
+
 <h2>How it was built</h2>
 <p>About 10 minutes of work, from creating the project at 11:23 PM to a finished game, tests, measurements and this post at 11:35 PM (Arizona time), most of it watching a bot play and rebalancing. The pull request waited until the next morning because the overnight run stopped after game 4. The moths are one <code>gpu_swarm</code> component with room for 12,000 members, and the game talks to it through the <code>swarm</code> Lua table:</p>
 <table>
