@@ -59,7 +59,7 @@ naive test     # 6 headless tests</code></pre>
 <li><strong>The hook:</strong> Spinning the sunflower and spraying seeds at bugs rolling in from all sides. Small bugs pop in one hit.</li>
 <li><strong>Your choice:</strong> Which bugs to stop first. Big dark bugs take three seeds and eat twice as many seedlings, so you choose between the slow tank on one side and the cluster of small bugs on the other.</li>
 <li><strong>The pressure:</strong> The bot lost in wave 2 on the first balance. After rebalancing it won with 16 to 20 of 30 seedlings left.</li>
-<li><strong>Where it&rsquo;s thin:</strong> The waves are the same every run, so there&rsquo;s little reason to replay once you&rsquo;ve learned them. Particles didn&rsquo;t draw in 0.1.26 (fixed after it by <a href="https://github.com/poro/nAIVE/pull/106">#106</a>), so kills have no burst.</li>
+<li><strong>Where it&rsquo;s thin:</strong> The waves are the same every run, so there&rsquo;s little reason to replay once you&rsquo;ve learned them. In 0.1.26 particles don&rsquo;t draw, so kills have no burst; with the fix in <a href="https://github.com/poro/nAIVE/pull/106">#106</a> they get a small one.</li>
 </ul>
 <p class="fun-note">So far only scripted bots have played these games, so this is what each one is built to make fun, not a player&rsquo;s verdict.</p>
 
@@ -98,7 +98,7 @@ naive test     # 6 headless tests</code></pre>
 <li><strong><code>get_game_value</code> returns <code>true</code> for a table</strong>, so per-wave counts are mirrored into plain numbers for the tests.</li>
 <li><strong>Screenshots can show a stale HUD.</strong> <code>capture_frame</code> with <code>include_ui</code> draws the HUD from the last frame shown in the window; while the window isn't being presented the scene is current but the HUD isn't. Running one <code>benchmark</code> frame before each capture refreshes it, and that is how the screenshots here were taken.</li>
 <li>The engine window stalled again while not visible (socket commands timed out for about a minute after launch).</li>
-<li>Particles are still not drawn in 0.1.26, so bugs die without a burst. Fixed in the engine by <a href="https://github.com/poro/nAIVE/pull/106">#106</a> (after 0.1.26); the game already calls <code>particles.spawn_burst</code> when a bug dies, but nobody has watched that burst in a build with the fix yet.</li>
+<li>Particles are still not drawn in 0.1.26, so bugs die without a burst. Fixed in the engine by <a href="https://github.com/poro/nAIVE/pull/106">#106</a> (after 0.1.26). Checked on a build of master: killing a bug shows its burst, 30 grey dots that start as one clump, scatter to about 120 pixels across a 2560&times;1440 frame, and fade. At the game&rsquo;s camera height it&rsquo;s small.</li>
 </ul>
 <p>The dev.log is filed as <a href="https://github.com/poro/nAIVE/issues/88">issue #88</a>.</p>
 <p><a href="/games.html">&larr; All games</a></p>
