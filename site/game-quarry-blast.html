@@ -68,7 +68,7 @@ naive test     # 5 headless tests</code></pre>
 <tr><td>Dynamic rigid bodies, box colliders, friction</td><td>The towers stand, topple and fall into the pit</td></tr>
 <tr><td><code>physics.apply_impulse</code></td><td>A charge: a radial push plus lift for every block in range</td></tr>
 <tr><td><code>camera.shake</code>, <code>ui.flash</code></td><td>Each blast</td></tr>
-<tr><td><code>entity.spawn</code>, <code>set_position</code>, <code>destroy</code></td><td>Dust: 14 small tumbling cubes per blast, moved by Lua and removed after 2 seconds (particles aren't drawn in 0.1.26)</td></tr>
+<tr><td><code>entity.spawn</code>, <code>set_position</code>, <code>destroy</code></td><td>Dust: 14 small tumbling cubes per blast, moved by Lua and removed after 2 seconds (particles aren't drawn in 0.1.26; fixed after it by <a href="https://github.com/poro/nAIVE/pull/106">#106</a>)</td></tr>
 <tr><td><code>scene.find_by_tag</code>, <code>ui</code></td><td>Counting the blocks in the pit, HUD</td></tr>
 </table>
 
@@ -87,7 +87,7 @@ naive test     # 5 headless tests</code></pre>
 
 <h2>What broke, and what's missing</h2>
 <ul>
-<li><strong>Particles aren't drawn</strong>, so the dust is spawned cubes. This is the engine gap the series hit most often (games 1, 2, 3 and 10).</li>
+<li><strong>Particles aren't drawn</strong>, so the dust is spawned cubes. This is the engine gap the series hit most often (games 1, 2, 3 and 10). Fixed in the engine by <a href="https://github.com/poro/nAIVE/pull/106">#106</a> (after 0.1.26); the game still uses the cubes.</li>
 <li><code>wait_for_event</code> returns at once for an event that's already in the log, so tests that wait for a second occurrence have to wait another way.</li>
 <li>Headless and windowed runs with "the same" input can differ when the input comes over the socket, because key timing isn't frame-exact.</li>
 </ul>
