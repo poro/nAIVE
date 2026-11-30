@@ -75,7 +75,9 @@ orchestration policies stay at their respective entry points.
 - **Server.** `naive-server` is still a stub. It can now use the shared world,
   lifecycle and optional Lua runner without importing the native client;
   authoritative ticking, networking and replication remain to be implemented.
-- **Web.** The default simulation is checked on WebAssembly. `mlua` uses C Lua
-  and cannot target `wasm32-unknown-unknown`, so browser scripts still need a
-  compatible Lua backend or an Emscripten build before the web prototype can
-  run game scripts. The native scripting feature is deliberately opt-in.
+- **Web.** The default simulation is checked on WebAssembly. Stock `mlua`
+  cannot build C Lua for `wasm32-unknown-unknown`; the patched lua-src in
+  `third_party/lua-src` can, with clang and a wasi-libc sysroot, and
+  `spikes/lua-wasm` runs the sandbox in Chrome, Firefox and Safari with output
+  identical to native. Running game scripts in the browser still needs project
+  files without a disk. The native scripting feature is deliberately opt-in.

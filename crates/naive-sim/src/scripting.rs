@@ -108,7 +108,7 @@ struct CallBudget {
     host_exhausted: Cell<bool>,
     wall_time: std::time::Duration,
     /// When the outermost call in progress began.
-    started: Cell<std::time::Instant>,
+    started: Cell<web_time::Instant>,
     /// The call in progress ran out of wall-clock time.
     timed_out: Cell<bool>,
 }
@@ -258,7 +258,7 @@ impl ScriptRuntime {
             host_used: Cell::new(0),
             host_exhausted: Cell::new(false),
             wall_time: limits.wall_time_per_call,
-            started: Cell::new(std::time::Instant::now()),
+            started: Cell::new(web_time::Instant::now()),
             timed_out: Cell::new(false),
         });
         let charge: crate::sandbox::Charge = {
@@ -321,7 +321,7 @@ impl ScriptRuntime {
             budget.exhausted.set(false);
             budget.host_exhausted.set(false);
             budget.timed_out.set(false);
-            budget.started.set(std::time::Instant::now());
+            budget.started.set(web_time::Instant::now());
         }
         budget.depth.set(budget.depth.get() + 1);
         let result = {

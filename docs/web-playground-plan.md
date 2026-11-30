@@ -32,7 +32,7 @@ Gate non-wasm deps in `naive-client`:
 | tokio (full)   | trim to `sync` + `macros`; no `net`/`io-util`          |
 | kira (audio)   | keep; has web backend                                  |
 | rapier3d       | keep; wasm-compatible                                  |
-| mlua           | keep with `vendored`; verify wasm build               |
+| mlua           | keep; builds with the patched `third_party/lua-src` (see `spikes/lua-wasm`) |
 
 Add `[features] web = []` to `naive-client`. Use `cfg(not(target_arch = "wasm32"))` for slang/notify/ureq paths. Switch `naive-web` to depend on `naive-client` with `default-features = false, features = ["web"]`.
 
@@ -72,5 +72,5 @@ WebGPU requires HTTPS in production. Cross-origin isolation (`COOP: same-origin`
 | WebGPU browser coverage              | Detect + show fallback message (v0 already does) |
 | Slang at wasm runtime                | Pre-bake WGSL; defer slang-in-browser            |
 | wasm binary size                     | wasm-opt -O3, gzip; demos load on demand         |
-| Lua via mlua on wasm                 | Verify build early in v1                         |
+| Lua via mlua on wasm                 | Works: `spikes/lua-wasm` runs the sandbox in Chrome, Firefox and Safari |
 | Cross-platform shader behavior       | CI runs both native + wasm demo render tests     |
