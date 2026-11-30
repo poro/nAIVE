@@ -4,6 +4,9 @@
 (Claude Opus 5.5). A small sample, not a benchmark. Clock times are Arizona
 time on the night of 28 November.*
 
+*Updated 2026-11-30: [#106](https://github.com/poro/nAIVE/pull/106), merged after these runs, draws
+particles on master. The results below are still those of nAIVE 0.1.26.*
+
 The question: what does building a game on nAIVE buy an AI agent, compared
 with prompting the same model to build the game in the browser on a stack it
 picks itself? To find out, the first two games from the overnight
@@ -18,7 +21,8 @@ shipped rules, plus the two design items the nAIVE posts say were cut. The
 nAIVE versions got 29 of 34 and neither cut item. Every nAIVE miss traces to
 a gap in nAIVE 0.1.26 (no particle drawing, no Lua control of the sky or sun,
 jumps cancelled at high frame rates, kinematic bodies that Lua can't move),
-and two of those gaps are already fixed on master. nAIVE reached first
+and three of those four gaps (all but the sky and sun) are now fixed on
+master, though not yet in a release. nAIVE reached first
 playable sooner (about 6 minutes against 8 and 10), took about half as many
 hand-written lines, and rendered 1.4–1.8× faster at the same resolution. But
 the browser versions already ran at 300–430 fps, well over twice a 120 Hz
@@ -91,7 +95,7 @@ needed for rules a short scripted run can't reach on its own.
 | 12 | HUD: score and seeds left | ✓ | ✓ |
 | 13 | Cup values drawn over the cups | ✓ | ✓ |
 | 14 | The 150 cup shakes the camera | ✓ (whole frame shifts in `screenshot_diff`) | ✓ |
-| 15 | Particle burst when a seed scores | ✗ simulated, never drawn | ✓ visible in the cup |
+| 15 | Particle burst when a seed scores | ✗ simulated, never drawn ([#106](https://github.com/poro/nAIVE/pull/106) draws them on master) | ✓ visible in the cup |
 | 16 | 46 pegs between walls, front glass keeps seeds in the plane | ✓ (45 + pear; \|z\| ≤ 0.1) | ✓ (2D physics behind a glass mesh) |
 | — | *Cut:* a branch sweeps across the board | ✗ static: Lua couldn't move a kinematic body ([#84](https://github.com/poro/nAIVE/pull/84) fixes it on master) | ✓ |
 
@@ -111,13 +115,13 @@ needed for rules a short scripted run can't reach on its own.
 | 10 | Crossing a wind lane costs 5 s, with a blue flash and shake | ✓ | ✓ |
 | 11 | Leaves drift over the wind lanes | ✓ | ✓ |
 | 12 | Rooftop lamp reachable up the ramp | ✓ | ✓ |
-| 13 | Rooftop reachable by jumping up the crates | ✗ reached the second crate, never the roof (jump bug) | ✓ |
+| 13 | Rooftop reachable by jumping up the crates | ✗ reached the second crate, never the roof (jump bug; [#85](https://github.com/poro/nAIVE/pull/85) fixes it on master) | ✓ |
 | 14 | R starts a new round | ✓ | ✓ |
 | 15 | Walled in; the player collides with walls and crates | ✓ | ✓ |
 | 16 | HUD (lamps, seconds) and a marker over every unlit lamp | ✓ | ✓ (with distances) |
 | 17 | The scene darkens as the clock runs down | ✗ partly: frame brightness 109 → 102, sky unchanged (Lua can't reach the sun, ambient or sky) | ✓ 51 → 6.5 |
 | 18 | The lamplighter carries a lantern at their side | ✗ a fixed world offset; it doesn't follow the camera (Lua can't read the look direction) | ✓ |
-| — | *Cut:* a fountain with a particle spray | ✗ fountain only (particles aren't drawn) | ✓ |
+| — | *Cut:* a fountain with a particle spray | ✗ fountain only (particles weren't drawn; [#106](https://github.com/poro/nAIVE/pull/106) fixes that on master) | ✓ |
 
 Defects found in play beyond the checklist: in the web Lamplighter the camera
 can pass through the fountain spray, which then fills the screen with large
@@ -140,8 +144,8 @@ captures.
   controller themselves (the controller, the largest of these, is 145 lines).
   On nAIVE 0.1.26 the agent couldn't have them at all, because the engine
   doesn't draw particles and doesn't let Lua reach the sun, sky or a working
-  jump. That accounts for every
-  checklist miss.
+  jump. That accounts for every checklist miss. Master now draws particles
+  and has the jump fix; Lua still can't reach the sun or sky.
 - **Driving the game from outside: different, not better.** The nAIVE agent
   drove the live engine over its command socket (`inject_input`, `run_lua`,
   `capture_frame`, `benchmark`). It paid for that with a window that stalls
@@ -258,12 +262,15 @@ physics library. The builds live outside this repository.
 
 ## Follow-ups this suggests
 
-- Draw particles. A particle burst or spray was part of both designs and is
-  simulated but never rendered.
+- ~~Draw particles.~~ Done on master in [#106](https://github.com/poro/nAIVE/pull/106), merged after these
+  runs. A particle burst or spray was part of both designs.
 - Let Lua set the sun, ambient light and sky, and read the camera's look
   direction.
-- Release #84 and #85. Rerun on a release that has them, and two of the
-  nAIVE misses (the sweeping branch, the jump and crate route) should flip.
+- Release #84, #85 and #106. Rerun on a release that has them, and three of
+  the five nAIVE checklist misses (the particle burst, the jump, the crate
+  route) should flip, and both cut items (the sweeping branch, the fountain
+  spray) become buildable. The dusk and the lantern need the Lua access
+  above.
 - Fix the covered-window stall. It cost both nAIVE sessions time and every
   scripted run here had to work around it.
 - Distribution is the largest gap for anyone who wants to share a game: the
