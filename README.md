@@ -517,4 +517,4 @@ cargo check --workspace
 
 ---
 
-**Current version:** 0.1.26
+**Current version:** 0.1.27
