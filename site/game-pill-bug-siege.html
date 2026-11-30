@@ -100,6 +100,7 @@ naive test     # 6 headless tests</code></pre>
 <li>The engine window stalled again while not visible (socket commands timed out for about a minute after launch).</li>
 <li>Particles are still not drawn in 0.1.26, so bugs die without a burst. Fixed in the engine by <a href="https://github.com/poro/nAIVE/pull/106">#106</a> (after 0.1.26). Checked on a build of master: killing a bug shows its burst, 30 grey dots that start as one clump, scatter to about 120 pixels across a 2560&times;1440 frame, and fade. At the game&rsquo;s camera height it&rsquo;s small.</li>
 </ul>
+<figure><img src="/media/games/pill-bug-siege/burst.jpg" alt="A 2 by 2 grid: the garden from above with a small yellow box to the right of the sunflower, then three close-ups of that box showing a clump of grey dots, the dots spreading out, and fewer, smaller dots scattered wider" width="1280" height="962" loading="lazy"><figcaption>A bug&rsquo;s death burst on a build of master with the particle fix. Top left: the garden, with a box where the bug died. The other three, in reading order: close-ups of that box 2, 12 and 32 frames after the kill.</figcaption></figure>
 <p>The dev.log is filed as <a href="https://github.com/poro/nAIVE/issues/88">issue #88</a>.</p>
 <p><a href="/games.html">&larr; All games</a></p>
 
