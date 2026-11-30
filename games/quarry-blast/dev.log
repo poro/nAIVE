@@ -46,3 +46,13 @@ missing particles are what it lacks.
 
 
 ## Submitted: 2026-11-29 10:33 — https://github.com/poro/nAIVE/issues/102
+
+## Update: 2026-11-30
+- Particles draw on master now (#106, after 0.1.26), so each blast also
+  calls `particles.spawn_burst` twice: 120 orange sparks (fast, falling)
+  and 160 grey dust puffs (slow, drifting up). The cubes stay, so 0.1.26,
+  which doesn't draw particles, still shows dust.
+- The first colours were too close to the pale stone to see; the dust was
+  darkened and the sparks made bigger and more orange.
+- `naive test`: 5 passed on 0.1.26 and on a release build of master.
+  The benchmark above predates this change.

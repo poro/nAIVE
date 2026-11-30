@@ -45,6 +45,20 @@ local function detonate()
     end
     if camera then camera.shake(0.6, 0.7) end
     if ui then ui.flash(1.0, 0.85, 0.5, 0.5, 0.25) end
+    -- Sparks and a dust cloud. Particles draw from the engine after 0.1.26
+    -- (#106); on 0.1.26 itself these run unseen and the cubes below carry it.
+    if particles then
+        particles.spawn_burst(self.mx, 0.5, self.mz, 120, {
+            speed_min = 5, speed_max = 12, lifetime_min = 0.35, lifetime_max = 0.9,
+            size_start = 0.22, size_end = 0.04, gravity_scale = 1.0, spread = 75,
+            r = 1.0, g = 0.6, b = 0.15, r_end = 0.9, g_end = 0.25, b_end = 0.05,
+        })
+        particles.spawn_burst(self.mx, 0.4, self.mz, 160, {
+            speed_min = 1, speed_max = 4, lifetime_min = 0.9, lifetime_max = 2.0,
+            size_start = 0.45, size_end = 0.2, gravity_scale = -0.05, spread = 110,
+            r = 0.5, g = 0.44, b = 0.36, r_end = 0.62, g_end = 0.56, b_end = 0.48,
+        })
+    end
     -- Dust: a burst of small tumbling cubes (particles are not drawn in 0.1.26).
     for i = 1, 14 do
         local id = "dust_" .. (game.charges + 1) .. "_" .. i
