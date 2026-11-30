@@ -104,3 +104,8 @@ opt-level = 1
 [profile.release]
 opt-level = 3
 lto = true
+
+# Builds Lua for wasm32-unknown-unknown (the browser) as well; see
+# third_party/lua-src/src/lib.rs. Native builds are unchanged.
+[patch.crates-io]
+lua-src = { path = "third_party/lua-src" }

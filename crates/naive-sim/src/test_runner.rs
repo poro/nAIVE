@@ -1630,7 +1630,7 @@ entities:
             "wait_until(function() return false end, 1e30)",
             "pcall(wait_frames, 1000000000000)\npcall(scene.load, 'scene.yaml')",
         ] {
-            let started = std::time::Instant::now();
+            let started = web_time::Instant::now();
             let result = run_single_test_with_limits(
                 &project.0,
                 &format!("function test_regression()\n{body}\nend"),
@@ -1654,7 +1654,7 @@ entities:
             "string.rep('a', 4000):find('.-.-.-.-.-b')",
             "local t = {} for i = 1, 200000 do table.insert(t, 1, i) end",
         ] {
-            let started = std::time::Instant::now();
+            let started = web_time::Instant::now();
             let result = run_single_test_with_limits(
                 &project.0,
                 &format!("function test_regression()\n{body}\nend"),
@@ -1694,7 +1694,7 @@ entities:
     fn finalizers_cannot_escape_cpu_or_memory_limits() {
         let project = Project::new("");
         for finalizer in ["while true do end", "string.rep('x', 8000000)"] {
-            let started = std::time::Instant::now();
+            let started = web_time::Instant::now();
             let result = run_single_test_with_limits(
                 &project.0,
                 &format!(

@@ -1,0 +1,24 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>nAIVE Lua in the browser</title>
+<pre id="out">running</pre>
+<script type="module">
+import init, { run_checks } from "./pkg-web/naive_lua_wasm_spike.js";
+const out = document.getElementById("out");
+try {
+  await init();
+  const results = JSON.parse(run_checks());
+  const native = await (await fetch("results/native.json")).json();
+  const same = results.filter((c, i) => c.output === native[i].output).length;
+  document.title = `${same}/${native.length} match native`;
+  out.textContent = `${navigator.userAgent}\n${document.title}\n` + JSON.stringify(results, null, 1);
+  // Report to the serving process's request log, for browsers we can't script.
+  const diffs = results.filter((c, i) => c.output !== native[i].output).map(c => c.name);
+  const ms = Object.fromEntries(results.map(c => [c.name, c.ms]));
+  fetch("report?" + new URLSearchParams({ ua: navigator.userAgent, match: document.title, diffs: diffs.join("|"), fib: ms["fib(27)"], cpu: ms["CPU limit"] }));
+} catch (e) {
+  out.textContent = "FAILED: " + e;
+  fetch("report?" + new URLSearchParams({ ua: navigator.userAgent, failed: String(e) }));
+}
+out.dataset.done = "1";
+</script>

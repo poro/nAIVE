@@ -34,3 +34,5 @@ bytemuck = { workspace = true }
 mlua = { workspace = true, optional = true }
 # Linear-time plain substring search for the Lua sandbox.
 memchr = { workspace = true, optional = true }
+# std::time::Instant panics in the browser; this re-exports it natively.
+web-time = "1"
