@@ -60,7 +60,7 @@ naive test     # 7 headless tests</code></pre>
 <li><strong>The hook:</strong> Planning a route against the clock. The courtyard dims as time runs out, and each lamp you light adds its own pool of light.</li>
 <li><strong>Your choice:</strong> Wind lanes cost 5 seconds each, so you plan your route around them. The rooftop lamp is the detour: up the crates, or the long, safe ramp. Gold markers hang over the lamps still dark.</li>
 <li><strong>The pressure:</strong> 75 seconds for six lamps. The autopilot finished with 40 seconds left, but it already knew the route.</li>
-<li><strong>Where it&rsquo;s thin:</strong> The sky itself can&rsquo;t change from Lua, so dusk is a big light fading rather than the sky darkening. In 0.1.26 jumps never left the ground at the game window&rsquo;s frame rate (fixed after it), so the crate route didn&rsquo;t work when the game was built.</li>
+<li><strong>Where it&rsquo;s thin:</strong> The sky itself can&rsquo;t change from Lua, so dusk is a big light fading rather than the sky darkening. In 0.1.26 jumps never left the ground at the game window&rsquo;s frame rate (fixed in 0.1.27), so the crate route didn&rsquo;t work when the game was built.</li>
 </ul>
 <p class="fun-note">So far only scripted bots have played these games, so this is what each one is built to make fun, not a player&rsquo;s verdict.</p>
 
@@ -95,10 +95,10 @@ naive test     # 7 headless tests</code></pre>
 
 <h2>What broke, and what's missing</h2>
 <ul>
-<li><strong>Jumps are cancelled at high frame rates.</strong> Headless at 60&nbsp;Hz a jump rises 2.3&nbsp;m. In the game window (about 120&nbsp;fps) twelve Space presses never left the ground: on the frame after a jump the controller still counts as grounded, so it zeroes the upward velocity. The rooftop was meant to be reached by jumping up two crates; the ramp was added so the game can be finished on 0.1.26. The engine fix is <a href="https://github.com/poro/nAIVE/pull/85">#85</a>.</li>
+<li><strong>Jumps are cancelled at high frame rates.</strong> Headless at 60&nbsp;Hz a jump rises 2.3&nbsp;m. In the game window (about 120&nbsp;fps) twelve Space presses never left the ground: on the frame after a jump the controller still counts as grounded, so it zeroes the upward velocity. The rooftop was meant to be reached by jumping up two crates; the ramp was added so the game can be finished on 0.1.26. The engine fix is <a href="https://github.com/poro/nAIVE/pull/85">#85</a>, released in 0.1.27.</li>
 <li><strong>Injected mouse motion is lost until the cursor is captured.</strong> A <code>mouse_motion</code> sent before any movement key didn't turn the player, so the autopilot steers with W/A/S/D only.</li>
 <li><strong>A hidden window stalls the engine.</strong> Sampling the process showed its main thread waiting in <code>CAMetalLayer nextDrawable</code> while the window was covered, so socket commands timed out until the window came to the front. The same thing explained game 1's stale HUD.</li>
-<li><strong>Particles are not drawn</strong> in 0.1.26, so the fountain spray was removed and the wind lanes got Lua-driven leaves instead. Fixed in the engine by <a href="https://github.com/poro/nAIVE/pull/106">#106</a> (after 0.1.26); the game still uses the leaves. Lighting a lamp also calls <code>particles.spawn_burst</code>, and on a build of master that burst shows (below).</li>
+<li><strong>Particles are not drawn</strong> in 0.1.26, so the fountain spray was removed and the wind lanes got Lua-driven leaves instead. Fixed in 0.1.27 by <a href="https://github.com/poro/nAIVE/pull/106">#106</a>; the game still uses the leaves. Lighting a lamp also calls <code>particles.spawn_burst</code>, and on a build of master that burst shows (below).</li>
 <li><strong>Dusk is only partly dark.</strong> Lua can dim point lights but not the sun, the ambient light or the sky, so the fade comes from one large point light and the sky stays bright.</li>
 <li>No capsule mesh (the lamplighter is a cone), and Lua can't read the player's look direction, so the carried lantern can't stay at their side.</li>
 </ul>

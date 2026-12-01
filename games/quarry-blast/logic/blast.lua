@@ -45,8 +45,8 @@ local function detonate()
     end
     if camera then camera.shake(0.6, 0.7) end
     if ui then ui.flash(1.0, 0.85, 0.5, 0.5, 0.25) end
-    -- Sparks and a dust cloud. Particles draw from the engine after 0.1.26
-    -- (#106); on 0.1.26 itself these run unseen and the cubes below carry it.
+    -- Sparks and a dust cloud. Particles are drawn from 0.1.27 (#106); on
+    -- 0.1.26 these run unseen and the cubes below carry it.
     if particles then
         particles.spawn_burst(self.mx, 0.5, self.mz, 120, {
             speed_min = 5, speed_max = 12, lifetime_min = 0.35, lifetime_max = 0.9,
