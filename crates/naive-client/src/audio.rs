@@ -86,7 +86,7 @@ impl AudioSystem {
         };
 
         let full_path = crate::project_path::resolve(project_root, path)?;
-        let sound_data = StaticSoundData::from_file(&full_path)
+        let sound_data = load_sound(&full_path)
             .map_err(|e| format!("Failed to load sound {:?}: {}", full_path, e))?;
 
         let handle = manager
@@ -119,7 +119,7 @@ impl AudioSystem {
         }
 
         let full_path = crate::project_path::resolve(project_root, path)?;
-        let sound_data = StaticSoundData::from_file(&full_path)
+        let sound_data = load_sound(&full_path)
             .map_err(|e| format!("Failed to load music {:?}: {}", full_path, e))?;
 
         let handle = manager
@@ -226,6 +226,13 @@ fn linear_volume(amplitude: f32) -> Decibels {
     } else {
         Decibels(20.0 * amplitude.log10())
     }
+}
+
+/// Decode a sound file. Reads the bytes first because kira's `from_file`
+/// does not exist in the browser build.
+fn load_sound(path: &std::path::Path) -> Result<StaticSoundData, String> {
+    let bytes = naive_core::files::read(path).map_err(|e| e.to_string())?;
+    StaticSoundData::from_cursor(std::io::Cursor::new(bytes)).map_err(|e| e.to_string())
 }
 
 #[cfg(test)]

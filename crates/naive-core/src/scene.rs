@@ -596,7 +596,7 @@ pub fn parse_scene(yaml: &str) -> Result<SceneFile, String> {
 }
 
 pub fn load_scene(path: &Path) -> Result<SceneFile, SceneError> {
-    let contents = std::fs::read_to_string(path).map_err(SceneError::IoError)?;
+    let contents = crate::files::read_to_string(path).map_err(SceneError::IoError)?;
     let mut scene: SceneFile = serde_norway::from_str(&contents).map_err(SceneError::ParseError)?;
     check_version(&scene)?;
     scene.entities = resolve_inheritance(&scene.entities)?;

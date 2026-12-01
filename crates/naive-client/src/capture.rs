@@ -27,7 +27,7 @@ pub fn create_capture_target(gpu: &GpuState) -> wgpu::Texture {
         mip_level_count: 1,
         sample_count: 1,
         dimension: wgpu::TextureDimension::D2,
-        format: gpu.config.format,
+        format: gpu.surface_view_format(),
         usage: wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::COPY_SRC,
         view_formats: &[],
     })

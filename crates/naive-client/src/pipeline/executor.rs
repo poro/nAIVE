@@ -57,9 +57,7 @@ pub fn execute_pipeline(
         }
     };
 
-    let swapchain_view = output
-        .texture
-        .create_view(&wgpu::TextureViewDescriptor::default());
+    let swapchain_view = gpu.surface_view(&output);
 
     let encoder = execute_pipeline_to_view(
         gpu,
@@ -339,7 +337,7 @@ pub fn execute_pipeline_to_view(
             particles.draw(
                 &gpu.device,
                 &mut encoder,
-                (swapchain_view, gpu.config.format),
+                (swapchain_view, gpu.surface_view_format()),
                 matching_scene_depth(compiled, size),
                 timer,
             );
@@ -359,7 +357,7 @@ fn color_target<'a>(
 ) -> Option<(&'a wgpu::TextureView, wgpu::TextureFormat, (u32, u32))> {
     if name == "swapchain" {
         let size = (gpu.config.width, gpu.config.height);
-        return Some((swapchain_view, gpu.config.format, size));
+        return Some((swapchain_view, gpu.surface_view_format(), size));
     }
     compiled.resources.get(name).map(|resource| {
         let size = (resource.texture.width(), resource.texture.height());

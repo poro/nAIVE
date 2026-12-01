@@ -2147,6 +2147,9 @@ dependencies = [
  "tokio",
  "tracing",
  "ureq",
+ "wasm-bindgen-futures",
+ "web-sys",
+ "web-time",
  "wgpu",
  "winit",
 ]
@@ -2220,16 +2223,14 @@ dependencies = [
 name = "naive-web"
 version = "0.1.27"
 dependencies = [
- "bytemuck",
  "console_error_panic_hook",
  "console_log",
- "glam 0.34.3",
- "js-sys",
  "log",
+ "naive-client",
+ "naive-core",
+ "tracing",
  "wasm-bindgen",
- "wasm-bindgen-futures",
- "web-sys",
- "wgpu",
+ "winit",
 ]
 
 [[package]]
@@ -4246,6 +4247,7 @@ version = "0.1.44"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "63e71662fa4b2a2c3a26f570f037eb95bb1f85397f3cd8076caed2f026a6d100"
 dependencies = [
+ "log",
  "pin-project-lite",
  "tracing-attributes",
  "tracing-core",

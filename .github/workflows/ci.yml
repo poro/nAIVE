@@ -204,19 +204,29 @@ jobs:
 
   check-web:
     name: Check (WebAssembly)
-    runs-on: ubuntu-latest
-    timeout-minutes: 20
+    # The browser build compiles Lua's C sources with clang's WebAssembly
+    # exception support and wasi-libc; Homebrew's llvm and wasi-libc are the
+    # versions it's known to work with.
+    runs-on: macos-latest
+    timeout-minutes: 30
+    env:
+      CC_wasm32_unknown_unknown: /opt/homebrew/opt/llvm/bin/clang
+      AR_wasm32_unknown_unknown: /opt/homebrew/opt/llvm/bin/llvm-ar
+      WASI_SYSROOT: /opt/homebrew/share/wasi-sysroot
     steps:
       - uses: actions/checkout@v7
 
+      - name: Install clang and wasi-libc
+        run: brew install llvm wasi-libc
+
       - name: Install Rust with the wasm target
         run: |
-          rustup toolchain install "$RUST_TOOLCHAIN" --profile minimal --target wasm32-unknown-unknown
+          rustup toolchain install "$RUST_TOOLCHAIN" --profile minimal --component clippy --target wasm32-unknown-unknown
           rustup default "$RUST_TOOLCHAIN"
 
       - uses: Swatinem/rust-cache@v2
 
-      - name: Check naive-web
-        run: cargo check -p naive-web --target wasm32-unknown-unknown --locked
+      - name: Lint the engine's browser build
+        run: cargo clippy --locked -p naive-web --target wasm32-unknown-unknown -- -D warnings
       - name: Check default simulation without Lua
         run: cargo check --locked -p naive-sim --no-default-features --target wasm32-unknown-unknown

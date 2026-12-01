@@ -1,4 +1,10 @@
-import init, { run_clear_demo, version } from './pkg/naive_web.js';
+// Fetch a game's files, hand them to the engine, and start it.
+//
+// ?game=<folder> picks the staged game (default "game"); the folder holds the
+// game's files plus files.json, the list of their paths, which
+// scripts/stage-web-game.sh writes. ?scene=<path> overrides naive.yaml's
+// default scene.
+import init, { add_file, run_game, version } from './pkg/naive_web.js';
 
 const statusEl = document.getElementById('status');
 const log = (msg, cls = '') => {
@@ -11,16 +17,35 @@ const log = (msg, cls = '') => {
 (async () => {
   statusEl.textContent = '';
   if (!('gpu' in navigator)) {
-    log('WebGPU not available in this browser. Try Chrome/Edge 113+ or Safari 18+.', 'err');
+    log('WebGPU is not available in this browser. Try Chrome or Edge 113+, or Safari 26+.', 'err');
     return;
   }
+  const params = new URLSearchParams(location.search);
+  const game = params.get('game') || 'game';
   try {
     await init();
     log(`nAIVE web v${version()} loaded`, 'ok');
-    await run_clear_demo('naive-canvas');
-    log('clear frame rendered ✓', 'ok');
+    const files = await (await fetch(`${game}/files.json`)).json();
+    let bytes = 0;
+    const queue = [...files];
+    // A few at a time: simple static servers drop connections under a burst.
+    await Promise.all(Array.from({ length: 6 }, async () => {
+      for (let path; (path = queue.shift()) !== undefined;) {
+        const response = await fetch(`${game}/${path}`);
+        if (!response.ok) throw new Error(`${path}: HTTP ${response.status}`);
+        const data = new Uint8Array(await response.arrayBuffer());
+        bytes += data.length;
+        add_file(path, data);
+      }
+    }));
+    log(`${files.length} game files (${(bytes / 1024).toFixed(0)} KB) loaded`, 'ok');
+    run_game(params.get('scene'), params.get('pipeline'));
+    document.getElementById('naive-canvas').focus();
+    log('running', 'ok');
+    window.naiveStarted = true;
   } catch (err) {
     log(`error: ${err?.message || err}`, 'err');
     console.error(err);
+    window.naiveError = String(err?.message || err);
   }
 })();

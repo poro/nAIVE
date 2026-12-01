@@ -55,7 +55,7 @@ pub fn compile_triangle_shader(
     project_root: &Path,
 ) -> Result<String, ShaderError> {
     if let Some(path) = slang_path {
-        if !path.exists() {
+        if !naive_core::files::exists(path) {
             tracing::warn!("SLANG file not found: {:?}, using fallback WGSL", path);
             return Ok(get_triangle_wgsl());
         }
@@ -82,14 +82,14 @@ pub(crate) fn load_required_shader(
     project_root: &Path,
 ) -> Result<String, ShaderError> {
     let source = if path.extension().is_some_and(|ext| ext == "wgsl") {
-        std::fs::read_to_string(path).map_err(ShaderError::IoError)?
+        naive_core::files::read_to_string(path).map_err(ShaderError::IoError)?
     } else if path.extension().is_some_and(|ext| ext == "slang") {
         // An artifact-only project can be repackaged even by a Slang-enabled
         // tool. When source exists, compile it and report any failure.
-        if cfg!(feature = "slang") && !path.exists() {
+        if cfg!(feature = "slang") && !naive_core::files::exists(path) {
             let artifact = resolve_precompiled_wgsl(path, project_root)
                 .map_err(ShaderError::SlangCompilationFailed)?;
-            std::fs::read_to_string(artifact).map_err(ShaderError::IoError)?
+            naive_core::files::read_to_string(&artifact).map_err(ShaderError::IoError)?
         } else {
             compile_slang_to_wgsl(path, project_root)?
         }
@@ -365,9 +365,7 @@ pub(crate) fn resolve_precompiled_wgsl(
     project_root: &Path,
 ) -> Result<std::path::PathBuf, String> {
     let artifact = precompiled_wgsl_path(slang_path);
-    let root = project_root
-        .canonicalize()
-        .map_err(|error| format!("cannot resolve project {}: {error}", project_root.display()))?;
+    let root = crate::project_path::canonical_root(project_root)?;
     let relative = artifact
         .strip_prefix(project_root)
         .or_else(|_| artifact.strip_prefix(&root))
@@ -388,7 +386,7 @@ fn compile_slang_to_wgsl(path: &Path, project_root: &Path) -> Result<String, Sha
     let precompiled = resolve_precompiled_wgsl(path, project_root)
         .map_err(ShaderError::SlangCompilationFailed)?;
     tracing::debug!("Loading precompiled WGSL {:?}", precompiled);
-    std::fs::read_to_string(&precompiled).map_err(|_| {
+    naive_core::files::read_to_string(&precompiled).map_err(|_| {
         ShaderError::SlangCompilationFailed(format!(
             "SLANG support not compiled in (feature 'slang' disabled) and no precompiled {}",
             precompiled.display()
@@ -468,8 +466,11 @@ fn fs_main(in: VertexOutput) -> @location(0) vec4<f32> {
     let ndoth = max(dot(in.world_normal, half_vec), 0.0);
 
     var base = draw.base_color.rgb * in.vertex_color.rgb;
+    // Sampled before the branch: WGSL only allows textureSample in uniform
+    // control flow, and browsers enforce it. An untextured draw binds a
+    // default texture, so the sample is always valid.
+    let tex_color = textureSample(albedo_texture, albedo_sampler, in.tex_coords);
     if (draw.has_texture > 0.5) {
-        let tex_color = textureSample(albedo_texture, albedo_sampler, in.tex_coords);
         base = base * tex_color.rgb;
     }
 
@@ -516,7 +517,9 @@ pub fn compile_mesh_forward_shader(
     project_root: &Path,
 ) -> Result<String, ShaderError> {
     if let Some(path) = slang_path {
-        if !path.exists() && !precompiled_wgsl_path(path).exists() {
+        if !naive_core::files::exists(path)
+            && !naive_core::files::exists(&precompiled_wgsl_path(path))
+        {
             tracing::debug!(
                 "No project forward shader at {:?}; using the engine's",
                 path
@@ -654,8 +657,11 @@ fn fs_main(in: VertexOutput) -> GBufferOutput {
     var out: GBufferOutput;
     let draw = draws[in.draw_index];
     var albedo = draw.base_color.rgb * in.vertex_color.rgb;
+    // Sampled before the branch: WGSL only allows textureSample in uniform
+    // control flow, and browsers enforce it. An untextured draw binds a
+    // default texture, so the sample is always valid.
+    let tex_color = textureSample(albedo_texture, albedo_sampler, in.tex_coords);
     if (draw.has_texture > 0.5) {
-        let tex_color = textureSample(albedo_texture, albedo_sampler, in.tex_coords);
         albedo = albedo * tex_color.rgb;
     }
     out.albedo = vec4<f32>(albedo, draw.roughness);
@@ -1670,6 +1676,9 @@ pub fn get_fxaa_wgsl() -> String {
 @group(0) @binding(1) var ldr_sampler: sampler;
 
 const FXAA_EDGE_THRESHOLD: f32 = 0.063;
+// Every read is textureSampleLevel at mip 0: the early return and the edge
+// search put most reads in non-uniform control flow, where WGSL forbids
+// textureSample. The LDR target has a single mip, so the result is the same.
 const FXAA_EDGE_THRESHOLD_MIN: f32 = 0.0312;
 const FXAA_SEARCH_STEPS: i32 = 8;
 const FXAA_SEARCH_THRESHOLD: f32 = 0.25;
@@ -1700,11 +1709,11 @@ fn fs_main(in: VertexOutput) -> @location(0) vec4<f32> {
     let uv = in.uv;
 
     // Sample center and cardinal neighbors
-    let rgbM = textureSample(ldr_texture, ldr_sampler, uv).rgb;
-    let rgbN = textureSample(ldr_texture, ldr_sampler, uv + vec2<f32>(0.0, -texel.y)).rgb;
-    let rgbS = textureSample(ldr_texture, ldr_sampler, uv + vec2<f32>(0.0,  texel.y)).rgb;
-    let rgbW = textureSample(ldr_texture, ldr_sampler, uv + vec2<f32>(-texel.x, 0.0)).rgb;
-    let rgbE = textureSample(ldr_texture, ldr_sampler, uv + vec2<f32>( texel.x, 0.0)).rgb;
+    let rgbM = textureSampleLevel(ldr_texture, ldr_sampler, uv, 0.0).rgb;
+    let rgbN = textureSampleLevel(ldr_texture, ldr_sampler, uv + vec2<f32>(0.0, -texel.y), 0.0).rgb;
+    let rgbS = textureSampleLevel(ldr_texture, ldr_sampler, uv + vec2<f32>(0.0,  texel.y), 0.0).rgb;
+    let rgbW = textureSampleLevel(ldr_texture, ldr_sampler, uv + vec2<f32>(-texel.x, 0.0), 0.0).rgb;
+    let rgbE = textureSampleLevel(ldr_texture, ldr_sampler, uv + vec2<f32>( texel.x, 0.0), 0.0).rgb;
 
     let lumaM = fxaa_luma(rgbM);
     let lumaN = fxaa_luma(rgbN);
@@ -1721,10 +1730,10 @@ fn fs_main(in: VertexOutput) -> @location(0) vec4<f32> {
     }
 
     // Sample diagonal neighbors for edge direction
-    let rgbNW = textureSample(ldr_texture, ldr_sampler, uv + vec2<f32>(-texel.x, -texel.y)).rgb;
-    let rgbNE = textureSample(ldr_texture, ldr_sampler, uv + vec2<f32>( texel.x, -texel.y)).rgb;
-    let rgbSW = textureSample(ldr_texture, ldr_sampler, uv + vec2<f32>(-texel.x,  texel.y)).rgb;
-    let rgbSE = textureSample(ldr_texture, ldr_sampler, uv + vec2<f32>( texel.x,  texel.y)).rgb;
+    let rgbNW = textureSampleLevel(ldr_texture, ldr_sampler, uv + vec2<f32>(-texel.x, -texel.y), 0.0).rgb;
+    let rgbNE = textureSampleLevel(ldr_texture, ldr_sampler, uv + vec2<f32>( texel.x, -texel.y), 0.0).rgb;
+    let rgbSW = textureSampleLevel(ldr_texture, ldr_sampler, uv + vec2<f32>(-texel.x,  texel.y), 0.0).rgb;
+    let rgbSE = textureSampleLevel(ldr_texture, ldr_sampler, uv + vec2<f32>( texel.x,  texel.y), 0.0).rgb;
 
     let lumaNW = fxaa_luma(rgbNW);
     let lumaNE = fxaa_luma(rgbNE);
@@ -1788,23 +1797,23 @@ fn fs_main(in: VertexOutput) -> @location(0) vec4<f32> {
 
     // Search along edge in positive direction
     var uvP = edgeUV + edgeStep;
-    var lumaEndP = fxaa_luma(textureSample(ldr_texture, ldr_sampler, uvP).rgb) - lumaLocalAvg;
+    var lumaEndP = fxaa_luma(textureSampleLevel(ldr_texture, ldr_sampler, uvP, 0.0).rgb) - lumaLocalAvg;
     var doneP = abs(lumaEndP) >= gradScaled;
 
     for (var i = 1i; i < FXAA_SEARCH_STEPS && !doneP; i = i + 1i) {
         uvP = uvP + edgeStep;
-        lumaEndP = fxaa_luma(textureSample(ldr_texture, ldr_sampler, uvP).rgb) - lumaLocalAvg;
+        lumaEndP = fxaa_luma(textureSampleLevel(ldr_texture, ldr_sampler, uvP, 0.0).rgb) - lumaLocalAvg;
         doneP = abs(lumaEndP) >= gradScaled;
     }
 
     // Search along edge in negative direction
     var uvN = edgeUV - edgeStep;
-    var lumaEndN = fxaa_luma(textureSample(ldr_texture, ldr_sampler, uvN).rgb) - lumaLocalAvg;
+    var lumaEndN = fxaa_luma(textureSampleLevel(ldr_texture, ldr_sampler, uvN, 0.0).rgb) - lumaLocalAvg;
     var doneN = abs(lumaEndN) >= gradScaled;
 
     for (var i = 1i; i < FXAA_SEARCH_STEPS && !doneN; i = i + 1i) {
         uvN = uvN - edgeStep;
-        lumaEndN = fxaa_luma(textureSample(ldr_texture, ldr_sampler, uvN).rgb) - lumaLocalAvg;
+        lumaEndN = fxaa_luma(textureSampleLevel(ldr_texture, ldr_sampler, uvN, 0.0).rgb) - lumaLocalAvg;
         doneN = abs(lumaEndN) >= gradScaled;
     }
 
@@ -1846,7 +1855,7 @@ fn fs_main(in: VertexOutput) -> @location(0) vec4<f32> {
         finalUV.x = finalUV.x + stepLength * finalBlend;
     }
 
-    let result = textureSample(ldr_texture, ldr_sampler, finalUV).rgb;
+    let result = textureSampleLevel(ldr_texture, ldr_sampler, finalUV, 0.0).rgb;
     return vec4<f32>(result, 1.0);
 }
 "#

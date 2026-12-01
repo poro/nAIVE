@@ -569,7 +569,7 @@ impl ScriptRuntime {
         source: &Path,
     ) -> Result<(), String> {
         let full_path = crate::project_path::resolve(project_root, source)?;
-        let code = std::fs::read_to_string(&full_path)
+        let code = naive_core::files::read_to_string(&full_path)
             .map_err(|error| format!("Failed to read script {:?}: {}", full_path, error))?;
         let old_listeners = self.owned_listener_ids(entity);
         *self.staged_listener_removals.borrow_mut() = Some(Vec::new());
@@ -589,7 +589,7 @@ impl ScriptRuntime {
     /// tears down the running scene. Errors read like `load_script`'s.
     pub fn check_script(&self, project_root: &Path, source: &Path) -> Result<(), String> {
         let full_path = crate::project_path::resolve(project_root, source)?;
-        let code = std::fs::read_to_string(&full_path)
+        let code = naive_core::files::read_to_string(&full_path)
             .map_err(|error| format!("Failed to read script {:?}: {}", full_path, error))?;
         self.lua
             .load(&code)
@@ -761,7 +761,7 @@ impl ScriptRuntime {
         source: &Path,
     ) -> Result<bool, String> {
         let full_path = crate::project_path::resolve(project_root, source)?;
-        let code = std::fs::read_to_string(&full_path)
+        let code = naive_core::files::read_to_string(&full_path)
             .map_err(|error| format!("Failed to read script {:?}: {}", full_path, error))?;
         if self.script_sources.get(&entity) == Some(&code) {
             return Ok(false);

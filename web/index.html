@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
-<title>nAIVE — web playground</title>
+<title>nAIVE in the browser</title>
 <style>
   :root {
     --bg: #0b0d12;
@@ -21,7 +21,7 @@
   main { max-width: 1100px; margin: 0 auto; padding: 32px; }
   .canvas-wrap { position: relative; border-radius: 12px; overflow: hidden;
     box-shadow: 0 24px 60px rgba(0,0,0,0.45); }
-  canvas { display: block; width: 100%; height: auto; background: #000; }
+  canvas { display: block; width: 100%; aspect-ratio: 16 / 9; background: #000; outline: none; }
   .status { margin-top: 16px; color: var(--muted); font-family: 'JetBrains Mono', monospace;
     font-size: 13px; white-space: pre-wrap; }
   .err { color: #ff8a8a; }
@@ -32,15 +32,16 @@
 <body>
   <header>
     <h1><span>n</span>AIVE web</h1>
-    <div class="sub">v0 — WebGPU proof of life</div>
+    <div class="sub">the engine on WebGPU</div>
   </header>
   <main>
     <div class="canvas-wrap">
-      <canvas id="naive-canvas" width="1024" height="576"></canvas>
+      <canvas id="naive-canvas" tabindex="0"></canvas>
     </div>
     <div id="status" class="status">booting…</div>
     <noscript>This playground requires JavaScript and a WebGPU-capable browser.</noscript>
   </main>
+  <script src="./audio-unlock.js"></script>
   <script type="module" src="./main.js"></script>
 </body>
 </html>

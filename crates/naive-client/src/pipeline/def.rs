@@ -122,7 +122,7 @@ impl std::fmt::Display for PipelineError {
 // ---------------------------------------------------------------------------
 
 pub fn load_pipeline(path: &Path) -> Result<PipelineFile, PipelineError> {
-    let contents = std::fs::read_to_string(path).map_err(PipelineError::IoError)?;
+    let contents = naive_core::files::read_to_string(path).map_err(PipelineError::IoError)?;
     let pipeline: PipelineFile =
         serde_norway::from_str(&contents).map_err(PipelineError::ParseError)?;
     tracing::info!(

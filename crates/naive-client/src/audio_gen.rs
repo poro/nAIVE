@@ -2,6 +2,10 @@ use std::path::Path;
 
 /// Generate default sound files if they don't already exist.
 pub fn generate_default_sounds(project_root: &Path) {
+    // The browser has no disk to write placeholder sounds to.
+    if cfg!(target_arch = "wasm32") {
+        return;
+    }
     for (relative, generate) in [
         (
             "assets/audio/collision.wav",
@@ -22,7 +26,7 @@ fn generate_sound(
 ) -> Result<(), String> {
     use std::io::Write;
     let path = crate::project_path::resolve(project_root, relative)?;
-    if path.exists() {
+    if naive_core::files::exists(&path) {
         return Ok(());
     }
     if let Some(parent) = path.parent() {

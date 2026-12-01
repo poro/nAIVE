@@ -127,8 +127,15 @@ pub fn load_mesh(root: &Path, path: &str) -> Result<CpuMesh, AssetError> {
         return load_stl(&full);
     }
     crate::project_path::validate_gltf_resources(root, &full).map_err(AssetError)?;
+    #[cfg(not(target_arch = "wasm32"))]
+    let imported = gltf::import(&full);
+    // The browser has no files to open, so read the bytes and import those.
+    // External buffers and images are not supported there yet; GLB and data
+    // URIs are.
+    #[cfg(target_arch = "wasm32")]
+    let imported = gltf::import_slice(naive_core::files::read(&full)?);
     let (document, buffers, images) =
-        gltf::import(&full).map_err(|e| AssetError(format!("glTF {path}: {e}")))?;
+        imported.map_err(|e| AssetError(format!("glTF {path}: {e}")))?;
     let mut vertices = Vec::new();
     let mut indices = Vec::new();
     let mut primitives = 0;
@@ -172,7 +179,10 @@ pub fn load_mesh(root: &Path, path: &str) -> Result<CpuMesh, AssetError> {
 }
 
 fn load_stl(path: &Path) -> Result<CpuMesh, AssetError> {
+    #[cfg(not(target_arch = "wasm32"))]
     let mut file = std::io::BufReader::new(std::fs::File::open(path)?);
+    #[cfg(target_arch = "wasm32")]
+    let mut file = std::io::Cursor::new(naive_core::files::read(path)?);
     let mesh = stl_io::read_stl(&mut file)
         .map_err(|e| AssetError(format!("STL {}: {e}", path.display())))?;
     let positions: Vec<[f32; 3]> = mesh.vertices.iter().map(|v| [v[0], v[1], v[2]]).collect();

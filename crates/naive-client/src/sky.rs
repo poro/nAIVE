@@ -159,7 +159,9 @@ fn gradient(sky: &SkyDef) -> Image {
 
 fn load_image(project_root: &Path, relative: &str) -> Result<Image, String> {
     let path = crate::project_path::resolve(project_root, relative)?;
-    let image = image::open(&path).map_err(|e| e.to_string())?.to_rgb8();
+    let image = naive_sim::assets::open_image(&path)
+        .map_err(|e| e.to_string())?
+        .to_rgb8();
     // Large panoramas are wasted on lighting this soft; 1024 wide is plenty.
     let image = if image.width() > 1024 {
         let height = (1024 * image.height() / image.width()).max(1);

@@ -27,9 +27,6 @@ serde = { workspace = true }
 serde_norway = { workspace = true }
 serde_json = { workspace = true }
 
-# File watching
-notify = { workspace = true }
-
 # Math
 glam = { workspace = true }
 
@@ -41,6 +38,9 @@ clap = { workspace = true }
 
 # Async bridging
 pollster = { workspace = true }
+
+# std::time::Instant panics in browsers; this is std's natively.
+web-time = "1"
 
 # Byte casting
 bytemuck = { workspace = true }
@@ -64,18 +64,23 @@ mlua = { workspace = true }
 # Audio
 kira = { workspace = true }
 
-# Async / IPC
+# Native only: file watching, the command socket, dev-log upload and remote
+# beautify. The browser build leaves these out (see docs/web-playground-plan.md).
+[target.'cfg(not(target_arch = "wasm32"))'.dependencies]
+notify = { workspace = true }
 tokio = { workspace = true }
 libc = "0.2"
-
-# HTTP client (for submit-log)
 ureq = { workspace = true }
-
-# Date/time (for submit-log timestamp)
 chrono = { workspace = true }
-
-# Base64 encoding (for beautify API)
 base64 = { workspace = true }
+
+[target.'cfg(target_arch = "wasm32")'.dependencies]
+# Starting the GPU asynchronously and finding the page's canvas.
+wasm-bindgen-futures = "0.4"
+web-sys = { version = "0.3", features = ["Document", "Element", "HtmlCanvasElement", "Window"] }
+# Shader loading parses WGSL to find entry points; wgpu's WebGPU backend
+# leaves naga's WGSL front end out. Same version wgpu uses.
+naga = { version = "30", features = ["wgsl-in"] }
 
 [dev-dependencies]
 naive-sim = { workspace = true, features = ["test-support"] }

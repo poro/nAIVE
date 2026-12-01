@@ -12,6 +12,7 @@ mod lifecycle_parity_tests;
 pub mod anim_system;
 pub mod audio;
 pub mod audio_gen;
+#[cfg(not(target_arch = "wasm32"))]
 pub mod beautify;
 pub mod build;
 pub mod camera;
@@ -21,6 +22,7 @@ pub mod command;
 pub mod culling;
 pub mod debug_draw;
 pub mod demos;
+#[cfg(not(target_arch = "wasm32"))]
 pub mod dev_log;
 pub mod editor_camera;
 pub mod engine;

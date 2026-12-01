@@ -225,6 +225,27 @@ pub struct GpuState {
     pub depth_view: wgpu::TextureView,
 }
 
+impl GpuState {
+    /// The format the engine renders to the surface in: the surface's own
+    /// format, or its sRGB view where the surface itself has no sRGB format
+    /// (browser canvases). Create surface pipelines and views with this.
+    pub fn surface_view_format(&self) -> wgpu::TextureFormat {
+        self.config
+            .view_formats
+            .first()
+            .copied()
+            .unwrap_or(self.config.format)
+    }
+
+    /// A view of a surface texture in [`Self::surface_view_format`].
+    pub fn surface_view(&self, output: &wgpu::SurfaceTexture) -> wgpu::TextureView {
+        output.texture.create_view(&wgpu::TextureViewDescriptor {
+            format: Some(self.surface_view_format()),
+            ..Default::default()
+        })
+    }
+}
+
 pub const DEPTH_FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Depth32Float;
 
 /// Create a depth texture for the given dimensions.
@@ -302,8 +323,20 @@ pub async fn init_gpu(window: Arc<Window>, initial_wgsl: &str) -> GpuState {
         .find(|f| f.is_srgb())
         .copied()
         .unwrap_or(surface_caps.formats[0]);
+    // Browser canvases offer no sRGB format. Render through an sRGB view of
+    // the plain one instead, which encodes colours as a native sRGB surface does.
+    // Native surfaces keep rendering in the format they were configured with.
+    let view_formats = match surface_format.add_srgb_suffix() {
+        srgb if cfg!(target_arch = "wasm32") && srgb != surface_format => vec![srgb],
+        _ => vec![],
+    };
+    let render_format = view_formats.first().copied().unwrap_or(surface_format);
 
-    tracing::info!("Surface format: {:?}", surface_format);
+    tracing::info!(
+        "Surface format: {:?}, rendered as {:?}",
+        surface_format,
+        render_format
+    );
 
     let config = wgpu::SurfaceConfiguration {
         usage: wgpu::TextureUsages::RENDER_ATTACHMENT,
@@ -312,7 +345,7 @@ pub async fn init_gpu(window: Arc<Window>, initial_wgsl: &str) -> GpuState {
         height: size.height.max(1),
         present_mode: wgpu::PresentMode::Fifo,
         alpha_mode: surface_caps.alpha_modes[0],
-        view_formats: vec![],
+        view_formats,
         desired_maximum_frame_latency: 2,
         color_space: wgpu::SurfaceColorSpace::Auto,
     };
@@ -324,7 +357,7 @@ pub async fn init_gpu(window: Arc<Window>, initial_wgsl: &str) -> GpuState {
         usage: wgpu::BufferUsages::VERTEX,
     });
 
-    let render_pipeline = create_render_pipeline(&device, initial_wgsl, surface_format);
+    let render_pipeline = create_render_pipeline(&device, initial_wgsl, render_format);
 
     let (depth_texture, depth_view) = create_depth_texture(&device, config.width, config.height);
 
@@ -476,9 +509,7 @@ pub fn render(gpu: &GpuState) {
         }
     };
 
-    let view = output
-        .texture
-        .create_view(&wgpu::TextureViewDescriptor::default());
+    let view = gpu.surface_view(&output);
 
     let mut encoder = gpu
         .device

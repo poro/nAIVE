@@ -37,6 +37,8 @@ fn write_scene_file(path: &Path, yaml: &str) -> Result<(), String> {
         file.write_all(yaml.as_bytes())
             .map_err(|error| error.to_string())?;
         file.sync_all().map_err(|error| error.to_string())?;
+        // Close before renaming. The browser build's `File` has no `Drop`.
+        #[cfg_attr(target_arch = "wasm32", allow(clippy::drop_non_drop))]
         drop(file);
         std::fs::rename(&temporary, path).map_err(|error| error.to_string())
     })();
@@ -172,7 +174,7 @@ impl Engine {
                     other => other.to_string(),
                 };
                 self.editor_command_log
-                    .push((detail, std::time::Instant::now()));
+                    .push((detail, web_time::Instant::now()));
                 // Keep only last 10
                 if self.editor_command_log.len() > 10 {
                     self.editor_command_log.remove(0);
@@ -745,7 +747,7 @@ impl Engine {
 
         let saved_dt = self.delta_time;
         self.delta_time = 1.0 / 60.0;
-        let start = std::time::Instant::now();
+        let start = web_time::Instant::now();
         for _ in 0..frames {
             // Advance the simulation even while paused, as the command says.
             self.tick_simulation_running();
@@ -766,7 +768,7 @@ impl Engine {
         }
         let seconds = start.elapsed().as_secs_f64();
         self.delta_time = saved_dt;
-        self.last_frame_time = Some(std::time::Instant::now());
+        self.last_frame_time = Some(web_time::Instant::now());
 
         CommandResponse::ok(json!({
             "frames": frames,
