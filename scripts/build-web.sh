@@ -35,7 +35,9 @@ export WASI_SYSROOT="${WASI_SYSROOT:-$brew_prefix/share/wasi-sysroot}"
 "${CARGO:-cargo}" build --locked ${cargo_profile[@]+"${cargo_profile[@]}"} -p naive-web --target wasm32-unknown-unknown
 wasm-bindgen --target web --out-dir web/pkg --out-name naive_web \
   "target/wasm32-unknown-unknown/$profile/naive_web.wasm"
-echo "built web/pkg ($(wc -c < web/pkg/naive_web_bg.wasm | tr -d ' ') bytes of wasm)"
+version="$(grep -m1 '^version = ' Cargo.toml | cut -d'"' -f2)"
+printf '{"version": "%s"}\n' "$version" > web/naive-web-player.json
+echo "built web/pkg for nAIVE $version ($(wc -c < web/pkg/naive_web_bg.wasm | tr -d ' ') bytes of wasm)"
 
 if [[ -n "${1:-}" ]]; then
   scripts/stage-web-game.sh "$1"

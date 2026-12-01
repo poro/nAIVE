@@ -1,9 +1,9 @@
 // Fetch a game's files, hand them to the engine, and start it.
 //
-// ?game=<folder> picks the staged game (default "game"); the folder holds the
-// game's files plus files.json, the list of their paths, which
-// scripts/stage-web-game.sh writes. ?scene=<path> overrides naive.yaml's
-// default scene.
+// ?game=<folder> picks the game (default "game"); the folder holds the game's
+// files plus files.json, which `naive build --target web` and
+// scripts/stage-web-game.sh write: {"name", "files": [paths]}. ?scene=<path>
+// and ?pipeline=<path> override naive.yaml's defaults.
 import init, { add_file, run_game, version } from './pkg/naive_web.js';
 
 const statusEl = document.getElementById('status');
@@ -25,7 +25,13 @@ const log = (msg, cls = '') => {
   try {
     await init();
     log(`nAIVE web v${version()} loaded`, 'ok');
-    const files = await (await fetch(`${game}/files.json`)).json();
+    const manifest = await (await fetch(`${game}/files.json`)).json();
+    const files = Array.isArray(manifest) ? manifest : manifest.files;
+    if (manifest.name) {
+      document.title = manifest.name;
+      document.getElementById('game-name').textContent = manifest.name;
+      document.getElementById('made-with').textContent = `made with nAIVE ${version()}`;
+    }
     let bytes = 0;
     const queue = [...files];
     // A few at a time: simple static servers drop connections under a burst.

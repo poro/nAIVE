@@ -41,9 +41,19 @@ What it took:
 | Audio | kira on Web Audio; `web/audio-unlock.js` resumes it on the first input |
 | notify, tokio, ureq, libc, chrono | Native only: no hot reload, command socket, dev-log upload or remote beautify |
 
-Not done yet: external glTF buffers and images, `naive build --web`, the
+Not done yet: external glTF buffers and images, the
 other games and demos (each may hit more shader or limit differences), and a
 size pass (the engine is 12.5 MB, 3.7 MB gzipped, before `wasm-opt`).
+
+## v1.5 — `naive build --target web` (DONE)
+
+`naive build --target web` writes `dist/<name>-web/`: the page, the web
+player and the game's content with `game/files.json`. It copies the player
+from `NAIVE_WEB_PLAYER`, Homebrew's `share/naive/web`, `naive-web-player/`
+beside the binary, or the source checkout's `web/`, and warns when the
+player's version differs from `naive`'s. Each release builds the player once
+(`web-player` job in `release.yml`) and attaches
+`naive-web-player-X.Y.Z.tar.gz`; the Homebrew formula installs it.
 
 ## v2 — Demo browser in the browser
 

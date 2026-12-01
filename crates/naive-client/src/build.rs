@@ -16,6 +16,9 @@ use std::path::{Path, PathBuf};
 
 use crate::project_config::NaiveConfig;
 
+mod web;
+pub use web::WEB_TARGET;
+
 /// Content directories to include in the bundle.
 const CONTENT_DIRS: &[&str] = &[
     "scenes",
@@ -37,6 +40,9 @@ pub fn bundle_project(
     project_root: &Path,
     target: Option<&str>,
 ) -> Result<PathBuf, String> {
+    if target == Some(WEB_TARGET) {
+        return web::bundle_web(config, project_root);
+    }
     // The bundle contains a binary built for this machine, so it can only be
     // for the platform it is running on.
     let host = current_platform();
@@ -44,7 +50,8 @@ pub fn bundle_project(
     if target_name != host {
         return Err(format!(
             "Cannot build for '{}' on {}: `naive build` bundles an engine binary built for \
-             this machine and cannot cross-compile. Run it on the platform you want to ship.",
+             this machine and cannot cross-compile. Run it on the platform you want to ship, \
+             or use --target web for a browser build.",
             target_name, host
         ));
     }
@@ -100,19 +107,7 @@ fn bundle_with_player(
     reject_symlink(&dist_parent.join(&dist_name))?;
     let dist_dir = crate::project_path::resolve(&project_root, Path::new("dist").join(&dist_name))?;
 
-    // Validate all source content before replacing a previous working bundle.
-    // Reject symlinks (including internal ones) so packaging cannot recurse into
-    // itself, follow an external link, or copy a link's target accidentally.
-    for directory in CONTENT_DIRS {
-        let source = project_root.join(directory);
-        if source.symlink_metadata().is_ok() {
-            validate_content_tree(&source)?;
-        }
-    }
-    let config_src = project_root.join("naive.yaml");
-    if config_src.symlink_metadata().is_ok() {
-        validate_content_tree(&config_src)?;
-    }
+    validate_project_content(&project_root)?;
 
     // Compile required entry points before touching an existing good bundle.
     // Import-only modules are dependencies of these files, not entry points.
@@ -147,13 +142,63 @@ fn bundle_with_player(
             .map_err(|e| format!("Failed to set binary permissions: {}", e))?;
     }
 
+    let mut total_size: u64 = fs::metadata(&dest_binary).map(|m| m.len()).unwrap_or(0);
+    total_size += copy_game_content(&project_root, &shaders, &game_dir, CONTENT_DIRS)?;
+
+    if macos {
+        write_info_plist(config, &dist_dir.join("Contents/Info.plist"))?;
+        sign_ad_hoc(&dist_dir);
+    }
+
+    println!();
+    println!(
+        "  Bundle ready: dist/{} ({:.1} MB)",
+        dist_name,
+        total_size as f64 / (1024.0 * 1024.0)
+    );
+    if macos {
+        println!("  Run it with: open dist/{dist_name}");
+    } else {
+        println!("  Run it with: ./dist/{dist_name}/{}", config.name);
+    }
+
+    Ok(dist_dir)
+}
+
+/// Validate all source content before replacing a previous working bundle.
+/// Reject symlinks (including internal ones) so packaging cannot recurse into
+/// itself, follow an external link, or copy a link's target accidentally.
+fn validate_project_content(project_root: &Path) -> Result<(), String> {
+    for directory in CONTENT_DIRS {
+        let source = project_root.join(directory);
+        if source.symlink_metadata().is_ok() {
+            validate_content_tree(&source)?;
+        }
+    }
+    let config_src = project_root.join("naive.yaml");
+    if config_src.symlink_metadata().is_ok() {
+        validate_content_tree(&config_src)?;
+    }
+    Ok(())
+}
+
+/// Copy the game into `game_dir`: `naive.yaml`, the content directories in
+/// `dirs`, the packaged pipelines and the compiled shaders. Returns the bytes
+/// copied.
+fn copy_game_content(
+    project_root: &Path,
+    shaders: &ShaderPackage,
+    game_dir: &Path,
+    dirs: &[&str],
+) -> Result<u64, String> {
+    let config_src = project_root.join("naive.yaml");
+    let mut total_size = 0u64;
     if config_src.exists() {
         fs::copy(&config_src, game_dir.join("naive.yaml"))
             .map_err(|e| format!("Failed to copy naive.yaml: {}", e))?;
     }
 
-    let mut total_size: u64 = fs::metadata(&dest_binary).map(|m| m.len()).unwrap_or(0);
-    for dir_name in CONTENT_DIRS {
+    for dir_name in dirs {
         let src = project_root.join(dir_name);
         if src.is_dir() {
             let dest = game_dir.join(dir_name);
@@ -164,7 +209,7 @@ fn bundle_with_player(
 
     for pipeline in &shaders.pipelines {
         let relative = pipeline
-            .strip_prefix(&project_root)
+            .strip_prefix(project_root)
             .map_err(|e| e.to_string())?;
         total_size += copy_project_file(pipeline, &game_dir.join(relative))?;
     }
@@ -188,24 +233,7 @@ fn bundle_with_player(
         );
     }
 
-    if macos {
-        write_info_plist(config, &dist_dir.join("Contents/Info.plist"))?;
-        sign_ad_hoc(&dist_dir);
-    }
-
-    println!();
-    println!(
-        "  Bundle ready: dist/{} ({:.1} MB)",
-        dist_name,
-        total_size as f64 / (1024.0 * 1024.0)
-    );
-    if macos {
-        println!("  Run it with: open dist/{dist_name}");
-    } else {
-        println!("  Run it with: ./dist/{dist_name}/{}", config.name);
-    }
-
-    Ok(dist_dir)
+    Ok(total_size)
 }
 
 struct PackagedShader {
@@ -667,6 +695,88 @@ mod tests {
         assert_eq!(fs::read_to_string(binary).unwrap(), "player");
         assert!(game.join("naive.yaml").is_file());
         assert!(game.join("scenes/main.yaml").is_file());
+        fs::remove_dir_all(project).unwrap();
+    }
+
+    fn fake_web_player(dir: &Path, version: Option<&str>) {
+        for file in web::PLAYER_FILES {
+            let path = dir.join(file);
+            fs::create_dir_all(path.parent().unwrap()).unwrap();
+            fs::write(path, format!("player {file}")).unwrap();
+        }
+        if let Some(version) = version {
+            fs::write(
+                dir.join(web::PLAYER_MANIFEST),
+                format!("{{\"version\": \"{version}\"}}"),
+            )
+            .unwrap();
+        }
+    }
+
+    #[test]
+    fn web_build_puts_the_page_beside_the_game_and_lists_its_files() {
+        let project = temp_project("web");
+        let player = project.join("player");
+        fake_web_player(&player, Some(env!("CARGO_PKG_VERSION")));
+        fs::write(project.join("naive.yaml"), "name: webgame\nversion: '1'\n").unwrap();
+        for (path, contents) in [
+            ("scenes/main.yaml", "name: main\n"),
+            ("logic/game.lua", "-- game\n"),
+            ("assets/materials/a.yaml", "base_color: [1, 1, 1, 1]\n"),
+            ("tests/test_game.lua", "-- test\n"),
+        ] {
+            fs::create_dir_all(project.join(path).parent().unwrap()).unwrap();
+            fs::write(project.join(path), contents).unwrap();
+        }
+        let config: NaiveConfig =
+            serde_norway::from_str(&fs::read_to_string(project.join("naive.yaml")).unwrap())
+                .unwrap();
+        let site = web::bundle_web_with_player(&config, &project, &player).unwrap();
+        assert!(site.ends_with("dist/webgame-web"));
+        for file in web::PLAYER_FILES {
+            assert_eq!(
+                fs::read_to_string(site.join(file)).unwrap(),
+                format!("player {file}")
+            );
+        }
+        let manifest: serde_json::Value =
+            serde_json::from_str(&fs::read_to_string(site.join("game/files.json")).unwrap())
+                .unwrap();
+        assert_eq!(manifest["name"], "webgame");
+        let files: Vec<&str> = manifest["files"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|f| f.as_str().unwrap())
+            .collect();
+        assert_eq!(
+            files,
+            [
+                "assets/materials/a.yaml",
+                "logic/game.lua",
+                "naive.yaml",
+                "scenes/main.yaml"
+            ]
+        );
+        for file in &files {
+            assert!(site.join("game").join(file).is_file(), "{file}");
+        }
+        // Tests stay behind: a browser can't run them.
+        assert!(!site.join("game/tests").exists());
+        fs::remove_dir_all(project).unwrap();
+    }
+
+    #[test]
+    fn web_build_without_a_complete_player_writes_nothing() {
+        let project = temp_project("web-missing");
+        let player = project.join("player");
+        fake_web_player(&player, None);
+        fs::remove_file(player.join("pkg/naive_web_bg.wasm")).unwrap();
+        fs::write(project.join("naive.yaml"), "name: webgame\nversion: '1'\n").unwrap();
+        let config: NaiveConfig = serde_norway::from_str("name: webgame\nversion: '1'\n").unwrap();
+        let err = web::bundle_web_with_player(&config, &project, &player).unwrap_err();
+        assert!(err.contains("pkg/naive_web_bg.wasm"), "{err}");
+        assert!(!project.join("dist").exists());
         fs::remove_dir_all(project).unwrap();
     }
 

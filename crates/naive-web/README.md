@@ -4,7 +4,15 @@ nAIVE in the browser: the same engine as the desktop (`naive-client`), built
 for `wasm32-unknown-unknown` and drawn through WebGPU. The page fetches a
 game's files, hands them to the engine with `add_file`, and calls `run_game`.
 
-## Build and run a game
+## Ship a game
+
+`naive build --target web` in a game's folder writes `dist/<name>-web/`, a
+static site with this page, the player and the game. Releases attach the
+player as `naive-web-player-<version>.tar.gz`, and Homebrew installs it
+in `share/naive/web`, where `naive build` finds it. Set `NAIVE_WEB_PLAYER` to
+use a player you built yourself (the `web/` folder below).
+
+## Build the player and run a game
 
 ```bash
 brew install llvm wasi-libc                      # clang + libc to build Lua

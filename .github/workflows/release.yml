@@ -171,6 +171,58 @@ jobs:
           path: release/
           if-no-files-found: error
 
+  # The engine for the browser, which `naive build --target web` copies into
+  # each web build. Built once here so game makers need no WebAssembly
+  # toolchain; Homebrew installs it from this asset.
+  web-player:
+    name: Build the web player
+    needs: verify
+    if: needs.verify.outputs.release == 'true'
+    runs-on: macos-latest
+    timeout-minutes: 45
+    env:
+      VERSION: ${{ needs.verify.outputs.version }}
+      # Lua's C sources build with clang's WebAssembly exception support
+      # against wasi-libc (third_party/lua-src).
+      CC_wasm32_unknown_unknown: /opt/homebrew/opt/llvm/bin/clang
+      AR_wasm32_unknown_unknown: /opt/homebrew/opt/llvm/bin/llvm-ar
+      WASI_SYSROOT: /opt/homebrew/share/wasi-sysroot
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          lfs: true
+
+      - name: Install clang and wasi-libc
+        run: brew install llvm wasi-libc
+
+      - name: Install Rust with the wasm target
+        run: |
+          rustup toolchain install "$RUST_TOOLCHAIN" --profile minimal --target wasm32-unknown-unknown
+          rustup default "$RUST_TOOLCHAIN"
+
+      - name: Install wasm-bindgen (the version Cargo.lock uses)
+        run: |
+          version=$(grep -A1 '^name = "wasm-bindgen"$' Cargo.lock | sed -n 's/^version = "\(.*\)"$/\1/p')
+          cargo install wasm-bindgen-cli --version "$version" --locked
+
+      - name: Build the web player
+        run: scripts/build-web.sh
+
+      - name: Package
+        run: |
+          grep -q "\"${VERSION}\"" web/naive-web-player.json
+          stage="$RUNNER_TEMP/stage/naive-web-player"
+          mkdir -p "$stage/pkg" release
+          cp web/index.html web/main.js web/audio-unlock.js web/naive-web-player.json "$stage/"
+          cp web/pkg/naive_web.js web/pkg/naive_web_bg.wasm "$stage/pkg/"
+          tar -C "$RUNNER_TEMP/stage" -czf "release/naive-web-player-${VERSION}.tar.gz" naive-web-player
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: web
+          path: release/
+          if-no-files-found: error
+
   # The workspace tests run beside the build instead of before it; publishing
   # (and tagging) still waits for both.
   macos-tests:
@@ -200,7 +252,7 @@ jobs:
 
   publish:
     name: Publish GitHub release
-    needs: [verify, macos, macos-tests]
+    needs: [verify, macos, macos-tests, web-player]
     if: needs.verify.outputs.release == 'true'
     runs-on: ubuntu-latest
     permissions:
@@ -217,6 +269,10 @@ jobs:
       - uses: actions/download-artifact@v8
         with:
           name: macos
+          path: release
+      - uses: actions/download-artifact@v8
+        with:
+          name: web
           path: release
 
       # Homebrew builds from source. GitHub's own source archives can hold
@@ -243,6 +299,9 @@ jobs:
           (cd release && sha256sum -- *) > SHA256SUMS && mv SHA256SUMS release/
           echo "url=https://github.com/${GITHUB_REPOSITORY}/releases/download/${TAG}/${tarball}" >> "$GITHUB_OUTPUT"
           echo "sha256=$(sha256sum "release/${tarball}" | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
+          web="naive-web-player-${VERSION}.tar.gz"
+          echo "web_url=https://github.com/${GITHUB_REPOSITORY}/releases/download/${TAG}/${web}" >> "$GITHUB_OUTPUT"
+          echo "web_sha256=$(sha256sum "release/${web}" | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
 
       - name: Tag the release commit
         if: github.ref_type == 'branch'
@@ -260,4 +319,8 @@ jobs:
             echo "### Homebrew formula"
             echo "url \"${{ steps.source.outputs.url }}\""
             echo "sha256 \"${{ steps.source.outputs.sha256 }}\""
+            echo ""
+            echo "web-player resource:"
+            echo "url \"${{ steps.source.outputs.web_url }}\""
+            echo "sha256 \"${{ steps.source.outputs.web_sha256 }}\""
           } >> "$GITHUB_STEP_SUMMARY"

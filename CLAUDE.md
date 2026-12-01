@@ -264,9 +264,12 @@ the pull request.
    and push `vX.Y.Z` on that master commit by hand. It builds `naive` and `naive-player`, bundles the
    demo project as an app (notarized when the Developer ID secrets are set),
    attaches `nAIVE-X.Y.Z-source.tar.gz` (the source with the Git LFS files, which
-   GitHub's own archives may lack), publishes the release and prints that
-   tarball's `url` and `sha256` for Homebrew.
+   GitHub's own archives may lack) and `naive-web-player-X.Y.Z.tar.gz` (the
+   engine for the browser, built once by the `web-player` job), publishes the
+   release and prints both tarballs' `url` and `sha256` for Homebrew.
 4. Update `../homebrew-tap/Formula/naive.rb` with them; the formula builds from
    that release asset, not from GitHub's archive. The formula must also
    build `crates/naive-player` (`cargo install` it alongside
-   `crates/naive-runtime`) so `naive build` can bundle it.
+   `crates/naive-runtime`) so `naive build` can bundle it, and install the
+   `web-player` resource into `share/naive/web` so `naive build --target web`
+   finds it.
