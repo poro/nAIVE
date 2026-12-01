@@ -325,8 +325,9 @@ pub async fn init_gpu(window: Arc<Window>, initial_wgsl: &str) -> GpuState {
         .unwrap_or(surface_caps.formats[0]);
     // Browser canvases offer no sRGB format. Render through an sRGB view of
     // the plain one instead, which encodes colours as a native sRGB surface does.
+    // Native surfaces keep rendering in the format they were configured with.
     let view_formats = match surface_format.add_srgb_suffix() {
-        srgb if srgb != surface_format => vec![srgb],
+        srgb if cfg!(target_arch = "wasm32") && srgb != surface_format => vec![srgb],
         _ => vec![],
     };
     let render_format = view_formats.first().copied().unwrap_or(surface_format);

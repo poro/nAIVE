@@ -32,7 +32,7 @@ export CC_wasm32_unknown_unknown="${CC_wasm32_unknown_unknown:-$brew_prefix/opt/
 export AR_wasm32_unknown_unknown="${AR_wasm32_unknown_unknown:-$brew_prefix/opt/llvm/bin/llvm-ar}"
 export WASI_SYSROOT="${WASI_SYSROOT:-$brew_prefix/share/wasi-sysroot}"
 
-"${CARGO:-cargo}" build --locked "${cargo_profile[@]}" -p naive-web --target wasm32-unknown-unknown
+"${CARGO:-cargo}" build --locked ${cargo_profile[@]+"${cargo_profile[@]}"} -p naive-web --target wasm32-unknown-unknown
 wasm-bindgen --target web --out-dir web/pkg --out-name naive_web \
   "target/wasm32-unknown-unknown/$profile/naive_web.wasm"
 echo "built web/pkg ($(wc -c < web/pkg/naive_web_bg.wasm | tr -d ' ') bytes of wasm)"

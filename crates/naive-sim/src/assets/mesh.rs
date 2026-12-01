@@ -179,6 +179,9 @@ pub fn load_mesh(root: &Path, path: &str) -> Result<CpuMesh, AssetError> {
 }
 
 fn load_stl(path: &Path) -> Result<CpuMesh, AssetError> {
+    #[cfg(not(target_arch = "wasm32"))]
+    let mut file = std::io::BufReader::new(std::fs::File::open(path)?);
+    #[cfg(target_arch = "wasm32")]
     let mut file = std::io::Cursor::new(naive_core::files::read(path)?);
     let mesh = stl_io::read_stl(&mut file)
         .map_err(|e| AssetError(format!("STL {}: {e}", path.display())))?;

@@ -121,14 +121,7 @@ pub fn load_material(project_root: &Path, material_path: &str) -> Result<Materia
 pub fn open_image(path: &Path) -> image::ImageResult<image::DynamicImage> {
     let bytes = naive_core::files::read(path).map_err(image::ImageError::IoError)?;
     let mut reader = image::ImageReader::new(std::io::Cursor::new(bytes));
-    match image::ImageFormat::from_path(path) {
-        Ok(format) => reader.set_format(format),
-        Err(_) => {
-            reader = reader
-                .with_guessed_format()
-                .map_err(image::ImageError::IoError)?
-        }
-    }
+    reader.set_format(image::ImageFormat::from_path(path)?);
     reader.decode()
 }
 

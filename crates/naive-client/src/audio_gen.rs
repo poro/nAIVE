@@ -2,6 +2,10 @@ use std::path::Path;
 
 /// Generate default sound files if they don't already exist.
 pub fn generate_default_sounds(project_root: &Path) {
+    // The browser has no disk to write placeholder sounds to.
+    if cfg!(target_arch = "wasm32") {
+        return;
+    }
     for (relative, generate) in [
         (
             "assets/audio/collision.wav",
