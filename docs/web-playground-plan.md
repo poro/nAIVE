@@ -20,21 +20,30 @@ python3 -m http.server -d web 8000
 # open http://localhost:8000/
 ```
 
-## v1 — Naive client behind a feature flag
+## v1 — The engine in the browser (DONE)
 
-Gate non-wasm deps in `naive-client`:
+`naive-web` now runs the real engine (`naive-client`, no Slang) on WebGPU.
+`scripts/build-web.sh games/peg-orchard` builds it and stages the game; Peg
+Orchard loads, renders and plays in Chrome, with Lua, physics, input and audio.
 
-| Dep            | Action for wasm                                       |
-|----------------|--------------------------------------------------------|
-| shader-slang   | drop; bake WGSL at host-build time via `build.rs`      |
-| notify         | drop; replace file-watch hot-reload with fetch + poll  |
-| ureq           | drop or swap for `gloo-net`                            |
-| tokio (full)   | trim to `sync` + `macros`; no `net`/`io-util`          |
-| kira (audio)   | keep; has web backend                                  |
-| rapier3d       | keep; wasm-compatible                                  |
-| mlua           | keep; builds with the patched `third_party/lua-src` (see `spikes/lua-wasm`) |
+What it took:
 
-Add `[features] web = []` to `naive-client`. Use `cfg(not(target_arch = "wasm32"))` for slang/notify/ureq paths. Switch `naive-web` to depend on `naive-client` with `default-features = false, features = ["web"]`.
+| Area | Browser build |
+|------|---------------|
+| Lua (mlua) | Patched `third_party/lua-src` builds C Lua against wasi-libc (`spikes/lua-wasm`) |
+| Files | `naive_core::files`: the page installs the game's files in memory; every loader reads through it |
+| Project paths | Resolved lexically in memory (no symlinks to follow) |
+| GPU start | `init_gpu` runs on `spawn_local`; the engine finishes when it's ready |
+| Window | The page's `<canvas id="naive-canvas">`, or a new one |
+| Surface | Canvases have no sRGB format: the engine renders through an sRGB view |
+| Shaders | Built-in G-buffer, forward and FXAA shaders fixed for WGSL uniformity rules, which browsers enforce and naga doesn't |
+| Clock | `web_time::Instant` |
+| Audio | kira on Web Audio; `web/audio-unlock.js` resumes it on the first input |
+| notify, tokio, ureq, libc, chrono | Native only: no hot reload, command socket, dev-log upload or remote beautify |
+
+Not done yet: external glTF buffers and images, `naive build --web`, the
+other games and demos (each may hit more shader or limit differences), and a
+size pass (the engine is 12.5 MB, 3.7 MB gzipped, before `wasm-opt`).
 
 ## v2 — Demo browser in the browser
 

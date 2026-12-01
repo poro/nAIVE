@@ -81,7 +81,7 @@ pub fn load_material(project_root: &Path, material_path: &str) -> Result<Materia
         return Ok(MaterialFile::default());
     }
     let path = crate::project_path::resolve(project_root, material_path).map_err(AssetError)?;
-    let contents = std::fs::read_to_string(&path).map_err(|error| {
+    let contents = naive_core::files::read_to_string(&path).map_err(|error| {
         AssetError(format!(
             "Failed to read material '{material_path}': {error}"
         ))
@@ -116,13 +116,29 @@ pub fn load_material(project_root: &Path, material_path: &str) -> Result<Materia
     Ok(material)
 }
 
+/// Decode an image file the way `image::open` does (format from the
+/// extension), reading it through the project's files.
+pub fn open_image(path: &Path) -> image::ImageResult<image::DynamicImage> {
+    let bytes = naive_core::files::read(path).map_err(image::ImageError::IoError)?;
+    let mut reader = image::ImageReader::new(std::io::Cursor::new(bytes));
+    match image::ImageFormat::from_path(path) {
+        Ok(format) => reader.set_format(format),
+        Err(_) => {
+            reader = reader
+                .with_guessed_format()
+                .map_err(image::ImageError::IoError)?
+        }
+    }
+    reader.decode()
+}
+
 /// Decode a confined project texture to RGBA8 for validation or GPU upload.
 pub fn load_texture(
     project_root: &Path,
     texture_path: &str,
 ) -> Result<image::RgbaImage, AssetError> {
     let path = crate::project_path::resolve(project_root, texture_path).map_err(AssetError)?;
-    image::open(&path)
+    open_image(&path)
         .map(image::DynamicImage::into_rgba8)
         .map_err(|error| AssetError(format!("Failed to load texture '{texture_path}': {error}")))
 }

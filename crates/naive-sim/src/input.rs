@@ -184,8 +184,8 @@ impl Default for InputBindings {
 /// Load input bindings from a YAML file, with defaults as fallback.
 pub fn load_bindings(project_root: &Path) -> InputBindings {
     let path = project_root.join("input/bindings.yaml");
-    if path.exists() {
-        match std::fs::read_to_string(&path) {
+    if naive_core::files::exists(&path) {
+        match naive_core::files::read_to_string(&path) {
             Ok(contents) => match serde_norway::from_str(&contents) {
                 Ok(bindings) => {
                     tracing::info!("Loaded input bindings from {:?}", path);

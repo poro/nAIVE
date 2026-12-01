@@ -22,7 +22,7 @@ AI-native game engine — create worlds with YAML, Lua, and natural language.
 | `naive-runtime` | CLI binary (`naive`, `naive-runtime`, `naive_mcp`) |
 | `naive-player` | `naive` built without Slang; `naive build` ships it in game bundles. Build it alone (`cargo build -p naive-player`) so feature unification cannot link Slang into it |
 | `naive-server` | Multiplayer server (stub — future) |
-| `naive-web` | Minimal WASM + WebGPU clear-canvas prototype (`crates/naive-web`, `cdylib`); not the native game runtime |
+| `naive-web` | The engine in the browser: `naive-client` built for `wasm32-unknown-unknown` on WebGPU; the page installs a game's files and calls `run_game` (`scripts/build-web.sh`, `web/`). Building it needs clang and wasi-libc for Lua |
 
 ## Key Source Files
 
@@ -62,7 +62,8 @@ AI-native game engine — create worlds with YAML, Lua, and natural language.
 | `crates/naive-client/src/editor_camera.rs` | Free fly camera for `naive edit` editor mode |
 | `crates/naive-client/src/texture_cache.rs` | TextureCache — loads PNG/JPG/WEBP textures, creates wgpu bind groups |
 | `crates/naive-client/src/beautify.rs` | Scene beautification pipeline (simple mesh → Gaussian splat conversion) |
-| `crates/naive-web/src/lib.rs` | WASM entry point for browser playground (wgpu WebGPU init, panic hook, logging) |
+| `crates/naive-web/src/lib.rs` | Browser entry point: `add_file`, `run_game`, console logging |
+| `crates/naive-core/src/files.rs` | Reads project files: disk natively, memory in the browser. Load game files through it, never `std::fs` |
 
 ## Architecture Patterns
 

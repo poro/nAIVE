@@ -3,11 +3,27 @@
 //! Existing ancestors are canonicalized, so a symlink cannot silently redirect
 //! a read or a new output outside the project. Projects must not be modified by
 //! an untrusted process concurrently with engine filesystem operations.
+//!
+//! In the browser a project's files live in memory (`naive_core::files`),
+//! where there are no symlinks, so a path resolves lexically.
 
 use std::path::{Component, Path, PathBuf};
 
-pub fn resolve(root: &Path, relative: impl AsRef<Path>) -> Result<PathBuf, String> {
-    let relative = relative.as_ref();
+/// The project root as paths inside it are compared against: canonical on
+/// disk, lexically normalized in the browser.
+pub fn canonical_root(root: &Path) -> Result<PathBuf, String> {
+    #[cfg(not(target_arch = "wasm32"))]
+    {
+        root.canonicalize()
+            .map_err(|error| format!("cannot resolve project {}: {error}", root.display()))
+    }
+    #[cfg(target_arch = "wasm32")]
+    {
+        Ok(naive_core::files::normalize(root))
+    }
+}
+
+fn check_relative(relative: &Path) -> Result<(), String> {
     if relative.as_os_str().is_empty()
         || relative.is_absolute()
         || relative
@@ -16,6 +32,25 @@ pub fn resolve(root: &Path, relative: impl AsRef<Path>) -> Result<PathBuf, Strin
     {
         return Err("path must be relative to the project, nonempty and contain no '..'".into());
     }
+    Ok(())
+}
+
+#[cfg(target_arch = "wasm32")]
+pub fn resolve(root: &Path, relative: impl AsRef<Path>) -> Result<PathBuf, String> {
+    let relative = relative.as_ref();
+    check_relative(relative)?;
+    let root = naive_core::files::normalize(root);
+    let resolved = naive_core::files::normalize(&root.join(relative));
+    if resolved == root {
+        return Err("path must name a file inside the project".into());
+    }
+    Ok(resolved)
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+pub fn resolve(root: &Path, relative: impl AsRef<Path>) -> Result<PathBuf, String> {
+    let relative = relative.as_ref();
+    check_relative(relative)?;
     let root = root
         .canonicalize()
         .map_err(|e| format!("cannot resolve project {}: {e}", root.display()))?;
@@ -61,12 +96,26 @@ pub fn resolve_with_extension(
 /// glTF can reference external buffers and images. Check those before the
 /// importer opens them; checking just the top-level .gltf/.glb is insufficient.
 pub fn validate_gltf_resources(root: &Path, file: &Path) -> Result<(), String> {
-    let canonical_root = root.canonicalize().map_err(|e| e.to_string())?;
-    let file = file.canonicalize().map_err(|e| e.to_string())?;
+    #[cfg(not(target_arch = "wasm32"))]
+    let (canonical_root, file) = (
+        root.canonicalize().map_err(|e| e.to_string())?,
+        file.canonicalize().map_err(|e| e.to_string())?,
+    );
+    #[cfg(target_arch = "wasm32")]
+    let (canonical_root, file) = (
+        naive_core::files::normalize(root),
+        naive_core::files::normalize(file),
+    );
     if !file.starts_with(&canonical_root) {
         return Err("glTF path resolves outside the project".into());
     }
-    let document = gltf::Gltf::open(&file).map_err(|e| format!("cannot inspect glTF: {e}"))?;
+    #[cfg(not(target_arch = "wasm32"))]
+    let document = gltf::Gltf::open(&file);
+    #[cfg(target_arch = "wasm32")]
+    let document = naive_core::files::read(&file)
+        .map_err(gltf::Error::Io)
+        .and_then(|bytes| gltf::Gltf::from_slice(&bytes));
+    let document = document.map_err(|e| format!("cannot inspect glTF: {e}"))?;
     let base = file.parent().ok_or("glTF has no parent directory")?;
     let base_relative = base
         .strip_prefix(&canonical_root)

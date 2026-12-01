@@ -1,7 +1,15 @@
 use std::path::{Path, PathBuf};
 use std::sync::mpsc;
 
+#[cfg(not(target_arch = "wasm32"))]
 use notify::{Event, EventKind, RecommendedWatcher, RecursiveMode, Watcher};
+
+/// Keeps file watching alive while held. The browser has no project
+/// directory to watch.
+#[cfg(not(target_arch = "wasm32"))]
+pub type FileWatcher = RecommendedWatcher;
+#[cfg(target_arch = "wasm32")]
+pub type FileWatcher = ();
 
 /// Events sent from the watcher thread to the main loop.
 #[derive(Debug)]
@@ -27,8 +35,17 @@ pub fn is_active_scene(scene: Option<&Path>, changed: &Path) -> bool {
         }
 }
 
+/// In the browser there are no project files to watch.
+#[cfg(target_arch = "wasm32")]
+pub fn start_watching_all(
+    _project_root: &Path,
+) -> Result<(FileWatcher, mpsc::Receiver<WatchEvent>), String> {
+    Err("file watching is not available in the browser".into())
+}
+
 /// Creates a file watcher on the project directory and returns a receiver
 /// for change events. The watcher must be kept alive.
+#[cfg(not(target_arch = "wasm32"))]
 pub fn start_watching_all(
     project_root: &Path,
 ) -> Result<(RecommendedWatcher, mpsc::Receiver<WatchEvent>), notify::Error> {

@@ -51,9 +51,8 @@ pub fn load_splat(project_root: &Path, splat_path: &str) -> Result<SplatData, As
         return Ok(create_procedural_splats());
     }
     let full_path = crate::project_path::resolve(project_root, splat_path).map_err(AssetError)?;
-    let file = std::fs::File::open(&full_path)
+    let mut reader = naive_core::files::open_buffered(&full_path)
         .map_err(|error| AssetError(format!("Failed to read splat '{splat_path}': {error}")))?;
-    let mut reader = std::io::BufReader::new(file);
     let invalid =
         |error: std::io::Error| AssetError(format!("Invalid PLY splat '{splat_path}': {error}"));
     let header = Parser::<DefaultElement>::new()

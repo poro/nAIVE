@@ -1,35 +1,42 @@
 #!/usr/bin/env bash
-# Build the nAIVE web playground into ./web/pkg
+# Build nAIVE for the browser into web/pkg and, given a game folder, stage
+# that game in web/game for the page to load.
 #
-# Requirements:
-#   cargo install wasm-pack
+# Needs clang with the WebAssembly backend and llvm-ar (Homebrew llvm), a
+# wasi-libc sysroot (Homebrew wasi-libc) to build Lua, the
+# wasm32-unknown-unknown Rust target, and wasm-bindgen-cli matching
+# Cargo.lock (0.2.130):
+#
+#   brew install llvm wasi-libc
+#   rustup target add wasm32-unknown-unknown
+#   cargo install wasm-bindgen-cli --version 0.2.130 --locked
 #
 # Usage:
-#   ./scripts/build-web.sh            # release build
-#   ./scripts/build-web.sh --dev      # dev build (faster, larger)
+#   scripts/build-web.sh [--dev] [game-dir]
+#   python3 -m http.server -d web 8000    # then open http://localhost:8000/
 #
+# Set CARGO to use a different cargo (one whose rustc has the wasm target).
 set -euo pipefail
-
 cd "$(dirname "$0")/.."
 
-PROFILE="--release"
+profile=release
+cargo_profile=(--release)
 if [[ "${1:-}" == "--dev" ]]; then
-  PROFILE="--dev"
+  profile=debug
+  cargo_profile=()
+  shift
 fi
 
-if ! command -v wasm-pack >/dev/null 2>&1; then
-  echo "wasm-pack not found. Install with: cargo install wasm-pack" >&2
-  exit 1
+brew_prefix="$(brew --prefix 2>/dev/null || true)"
+export CC_wasm32_unknown_unknown="${CC_wasm32_unknown_unknown:-$brew_prefix/opt/llvm/bin/clang}"
+export AR_wasm32_unknown_unknown="${AR_wasm32_unknown_unknown:-$brew_prefix/opt/llvm/bin/llvm-ar}"
+export WASI_SYSROOT="${WASI_SYSROOT:-$brew_prefix/share/wasi-sysroot}"
+
+"${CARGO:-cargo}" build --locked "${cargo_profile[@]}" -p naive-web --target wasm32-unknown-unknown
+wasm-bindgen --target web --out-dir web/pkg --out-name naive_web \
+  "target/wasm32-unknown-unknown/$profile/naive_web.wasm"
+echo "built web/pkg ($(wc -c < web/pkg/naive_web_bg.wasm | tr -d ' ') bytes of wasm)"
+
+if [[ -n "${1:-}" ]]; then
+  scripts/stage-web-game.sh "$1"
 fi
-
-echo "→ building naive-web (wasm32-unknown-unknown) $PROFILE"
-wasm-pack build crates/naive-web \
-  --target web \
-  --out-dir ../../web/pkg \
-  --out-name naive_web \
-  $PROFILE
-
-echo
-echo "→ done. Serve the ./web directory with any static server, e.g.:"
-echo "    python3 -m http.server -d web 8000"
-echo "  then open http://localhost:8000/"

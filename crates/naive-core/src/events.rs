@@ -64,8 +64,8 @@ impl EventBus {
     /// Load event schema from YAML file.
     pub fn load_schema(&mut self, project_root: &Path) {
         let schema_path = project_root.join("events/schema.yaml");
-        if schema_path.exists() {
-            match std::fs::read_to_string(&schema_path) {
+        if crate::files::exists(&schema_path) {
+            match crate::files::read_to_string(&schema_path) {
                 Ok(contents) => match serde_norway::from_str::<EventSchema>(&contents) {
                     Ok(schema) => {
                         tracing::info!("Loaded event schema: {} event types", schema.events.len());

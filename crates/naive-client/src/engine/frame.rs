@@ -78,7 +78,7 @@ impl FrameHost for NativeFrame<'_> {
     }
 
     fn report_limits(&mut self, messages: Vec<String>) {
-        let now = std::time::Instant::now();
+        let now = web_time::Instant::now();
         for message in messages {
             self.0
                 .reload_notifications

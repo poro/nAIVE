@@ -22,7 +22,7 @@ fn generate_sound(
 ) -> Result<(), String> {
     use std::io::Write;
     let path = crate::project_path::resolve(project_root, relative)?;
-    if path.exists() {
+    if naive_core::files::exists(&path) {
         return Ok(());
     }
     if let Some(parent) = path.parent() {

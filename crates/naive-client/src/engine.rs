@@ -5,7 +5,6 @@ use std::rc::Rc;
 use std::sync::mpsc;
 use std::sync::Arc;
 
-use notify::RecommendedWatcher;
 use winit::application::ApplicationHandler;
 use winit::event::WindowEvent;
 use winit::event_loop::ActiveEventLoop;
@@ -41,8 +40,11 @@ pub struct Engine {
     #[allow(dead_code)]
     pub args: CliArgs,
     pub gpu: Option<GpuState>,
+    /// The GPU while it starts in the browser.
+    #[cfg(target_arch = "wasm32")]
+    pending_gpu: Rc<RefCell<PendingGpu>>,
     pub project_root: PathBuf,
-    _watcher: Option<RecommendedWatcher>,
+    _watcher: Option<crate::watcher::FileWatcher>,
     watch_rx: Option<mpsc::Receiver<WatchEvent>>,
 
     // Phase 2: scene rendering state
@@ -64,7 +66,7 @@ pub struct Engine {
     // Phase 5: input + physics
     pub input_state: Option<Rc<RefCell<InputState>>>,
     pub physics_world: Option<Rc<RefCell<PhysicsWorld>>>,
-    last_frame_time: Option<std::time::Instant>,
+    last_frame_time: Option<web_time::Instant>,
     delta_time: f32,
 
     // Phase 6: scripting
@@ -112,14 +114,14 @@ pub struct Engine {
     pub debug_draw: Option<crate::debug_draw::DebugDrawRenderer>,
 
     // Hot-reload notifications (message, timestamp, color)
-    pub reload_notifications: Vec<(String, std::time::Instant, [f32; 4])>,
+    pub reload_notifications: Vec<(String, web_time::Instant, [f32; 4])>,
 
     // Camera shake state
     pub camera_shake: Rc<RefCell<CameraShakeState>>,
 
     // Editor mode
     pub editor_camera: Option<EditorCamera>,
-    pub editor_command_log: Vec<(String, std::time::Instant)>,
+    pub editor_command_log: Vec<(String, web_time::Instant)>,
     /// Scene snapshots taken before each undoable command, newest last.
     pub(crate) undo_stack: Vec<commands::UndoEntry>,
     pub(crate) test_jobs: crate::test_execution::TestJobs,
@@ -149,6 +151,8 @@ impl Engine {
         Self {
             args,
             gpu: None,
+            #[cfg(target_arch = "wasm32")]
+            pending_gpu: Rc::default(),
             project_root,
             _watcher: None,
             watch_rx: None,
@@ -366,7 +370,7 @@ impl Engine {
                 return;
             }
         };
-        if !scene_path.exists() {
+        if !naive_core::files::exists(&scene_path) {
             tracing::error!("Scene file not found: {:?}", scene_path);
             return;
         }
@@ -379,7 +383,7 @@ impl Engine {
         self.debug_draw = Some(crate::debug_draw::DebugDrawRenderer::new(
             &gpu.device,
             &camera_state.bind_group_layout,
-            gpu.config.format,
+            gpu.surface_view_format(),
         ));
 
         // Initialize texture resources for GLB albedo textures
@@ -392,7 +396,7 @@ impl Engine {
         let forward_pipeline = crate::renderer::create_forward_pipeline(
             &gpu.device,
             &forward_wgsl,
-            gpu.config.format,
+            gpu.surface_view_format(),
             &camera_state.bind_group_layout,
             &draw_pool.bind_group_layout,
             Some(&tex_res.bind_group_layout),
@@ -436,7 +440,7 @@ impl Engine {
 
         // UI overlay: bitmap font atlas + 2D renderer
         let font = crate::font::create_bitmap_font(&gpu.device, &gpu.queue);
-        let ui = UiRenderer::new(&gpu.device, gpu.config.format, &font);
+        let ui = UiRenderer::new(&gpu.device, gpu.surface_view_format(), &font);
         self.bitmap_font = Some(Rc::new(RefCell::new(font)));
         self.ui_renderer = Some(Rc::new(RefCell::new(ui)));
 
@@ -448,7 +452,7 @@ impl Engine {
         self.input_state = Some(Rc::new(RefCell::new(InputState::new(bindings))));
 
         self.physics_world = Some(Rc::new(RefCell::new(physics_world)));
-        self.last_frame_time = Some(std::time::Instant::now());
+        self.last_frame_time = Some(web_time::Instant::now());
         tracing::info!("Physics world initialized");
 
         // Phase 6: Initialize scripting runtime
@@ -529,7 +533,7 @@ impl Engine {
         let forward_pipeline = crate::renderer::create_forward_pipeline(
             &gpu.device,
             &forward_wgsl,
-            gpu.config.format,
+            gpu.surface_view_format(),
             &camera_state.bind_group_layout,
             &draw_pool.bind_group_layout,
             Some(&tex_res.bind_group_layout),
@@ -544,7 +548,7 @@ impl Engine {
                     return;
                 }
             };
-            if path.exists() {
+            if naive_core::files::exists(&path) {
                 match crate::scene::load_scene(&path) {
                     Ok(s) => (s, Some(path)),
                     Err(e) => {
@@ -591,7 +595,7 @@ impl Engine {
 
         // UI overlay (must be initialized before Lua API registration)
         let font = crate::font::create_bitmap_font(&gpu.device, &gpu.queue);
-        let ui = UiRenderer::new(&gpu.device, gpu.config.format, &font);
+        let ui = UiRenderer::new(&gpu.device, gpu.surface_view_format(), &font);
         self.bitmap_font = Some(Rc::new(RefCell::new(font)));
         self.ui_renderer = Some(Rc::new(RefCell::new(ui)));
 
@@ -618,7 +622,7 @@ impl Engine {
         }
         self.script_runtime = Some(script_runtime);
 
-        self.last_frame_time = Some(std::time::Instant::now());
+        self.last_frame_time = Some(web_time::Instant::now());
 
         // Initialize editor camera: try to extract position from scene's main camera
         let cam_pos = self
@@ -805,7 +809,7 @@ impl Engine {
             None => {
                 // Auto-detect: use pipelines/render.yaml if it exists
                 let default_path = self.project_root.join("pipelines/render.yaml");
-                if default_path.exists() {
+                if naive_core::files::exists(&default_path) {
                     "pipelines/render.yaml".to_string()
                 } else {
                     return;
@@ -834,7 +838,7 @@ impl Engine {
                 return;
             }
         };
-        if !pipeline_path.exists() {
+        if !naive_core::files::exists(&pipeline_path) {
             tracing::error!("Pipeline file not found: {:?}", pipeline_path);
             return;
         }
@@ -853,7 +857,7 @@ impl Engine {
                     &self.project_root,
                     &camera_state,
                     draw_pool,
-                    gpu.config.format,
+                    gpu.surface_view_format(),
                     gpu.config.width,
                     gpu.config.height,
                     tex_layout,
@@ -949,7 +953,7 @@ impl Engine {
             let new_pipeline = crate::renderer::create_forward_pipeline(
                 &gpu.device,
                 &wgsl,
-                gpu.config.format,
+                gpu.surface_view_format(),
                 &camera_state.bind_group_layout,
                 &draw_pool.bind_group_layout,
                 tex_layout,
@@ -977,8 +981,11 @@ impl Engine {
 
             let error_scope = gpu.device.push_error_scope(wgpu::ErrorFilter::Validation);
 
-            let new_pipeline =
-                crate::renderer::create_render_pipeline(&gpu.device, &wgsl, gpu.config.format);
+            let new_pipeline = crate::renderer::create_render_pipeline(
+                &gpu.device,
+                &wgsl,
+                gpu.surface_view_format(),
+            );
 
             let error = pollster::block_on(error_scope.pop());
             if let Some(err) = error {
@@ -1013,7 +1020,7 @@ impl Engine {
                     .unwrap_or_default();
                 self.reload_notifications.push((
                     format!("Scene failed: {} - {}", file_name, e),
-                    std::time::Instant::now(),
+                    web_time::Instant::now(),
                     [1.0, 0.3, 0.3, 1.0],
                 ));
                 tracing::error!("Scene reload failed: {}, keeping old scene", e);
@@ -1040,7 +1047,7 @@ impl Engine {
             tracing::error!("Scene reload failed: {error}, keeping old scene");
             self.reload_notifications.push((
                 format!("Scene assets failed: {error}"),
-                std::time::Instant::now(),
+                web_time::Instant::now(),
                 [1.0, 0.3, 0.3, 1.0],
             ));
             return;
@@ -1151,7 +1158,7 @@ impl Engine {
             .unwrap_or_default();
         self.reload_notifications.push((
             format!("Scene reloaded: {}", file_name),
-            std::time::Instant::now(),
+            web_time::Instant::now(),
             [0.3, 1.0, 0.3, 1.0],
         ));
         tracing::info!("Scene hot-reload complete");
@@ -1601,7 +1608,7 @@ impl Engine {
                 return;
             }
         };
-        if !scene_path.exists() {
+        if !naive_core::files::exists(&scene_path) {
             tracing::error!("scene.load: file not found: {:?}", scene_path);
             return;
         }
@@ -1839,7 +1846,7 @@ impl Engine {
         }
 
         // Recent commands (bottom-left, with background panel)
-        let now = std::time::Instant::now();
+        let now = web_time::Instant::now();
         let h = gpu.config.height as f32;
         let visible_cmds: Vec<_> = self
             .editor_command_log
@@ -1915,7 +1922,7 @@ impl Engine {
     /// Measure the time since the previous frame, capped at 0.1 s.
     fn update_frame_timing(&mut self) {
         // Calculate delta time
-        let now = std::time::Instant::now();
+        let now = web_time::Instant::now();
         if let Some(last) = self.last_frame_time {
             self.delta_time = now.duration_since(last).as_secs_f32().min(0.1);
         }
@@ -2244,7 +2251,7 @@ impl Engine {
                 particles.draw(
                     &gpu.device,
                     &mut encoder,
-                    (target, gpu.config.format),
+                    (target, gpu.surface_view_format()),
                     Some((&gpu.depth_view, crate::renderer::DEPTH_FORMAT)),
                     timer,
                 );
@@ -2275,9 +2282,7 @@ impl Engine {
                 }
             };
 
-            let swapchain_view = output
-                .texture
-                .create_view(&wgpu::TextureViewDescriptor::default());
+            let swapchain_view = gpu.surface_view(&output);
 
             // Render 3D scene
             self.render_scene_to(gpu, &swapchain_view, self.gpu_timer.as_ref());
@@ -2527,31 +2532,9 @@ impl Engine {
     }
 }
 
-impl ApplicationHandler for Engine {
-    fn resumed(&mut self, event_loop: &ActiveEventLoop) {
-        if self.gpu.is_some() {
-            return;
-        }
-
-        tracing::info!("Application resumed, initializing GPU");
-
-        let window_attrs = Window::default_attributes()
-            .with_title("nAIVE Engine")
-            .with_inner_size(winit::dpi::LogicalSize::new(1280, 720));
-
-        let window = Arc::new(
-            event_loop
-                .create_window(window_attrs)
-                .expect("Failed to create window"),
-        );
-
-        let initial_wgsl = self.get_initial_shader();
-
-        let gpu_state = pollster::block_on(crate::renderer::init_gpu(
-            Arc::clone(&window),
-            &initial_wgsl,
-        ));
-
+impl Engine {
+    /// Install the started GPU, then load the scene (or the editor).
+    fn finish_gpu_init(&mut self, gpu_state: GpuState) {
         self.gpu_timer = crate::gpu_timer::GpuTimer::new(&gpu_state.device, &gpu_state.queue);
         if self.gpu_timer.is_none() {
             tracing::info!("GPU timings unavailable: the adapter has no timestamp queries");
@@ -2568,6 +2551,85 @@ impl ApplicationHandler for Engine {
 
         // Start watchers (unified for shaders, scenes, materials, pipelines)
         self.start_watcher();
+    }
+}
+
+/// The page's `<canvas id="naive-canvas">` if it has one, otherwise a new
+/// canvas appended to the page.
+#[cfg(target_arch = "wasm32")]
+fn web_window_attributes(
+    attributes: winit::window::WindowAttributes,
+) -> winit::window::WindowAttributes {
+    use web_sys::wasm_bindgen::JsCast;
+    use winit::platform::web::WindowAttributesExtWebSys;
+    let canvas = web_sys::window()
+        .and_then(|window| window.document())
+        .and_then(|document| document.get_element_by_id("naive-canvas"))
+        .and_then(|element| element.dyn_into::<web_sys::HtmlCanvasElement>().ok());
+    match canvas {
+        Some(canvas) => attributes.with_canvas(Some(canvas)),
+        None => attributes.with_append(true),
+    }
+}
+
+/// The GPU while it starts in the browser.
+#[cfg(target_arch = "wasm32")]
+#[derive(Default)]
+pub(crate) enum PendingGpu {
+    #[default]
+    NotStarted,
+    Starting,
+    Ready(Box<GpuState>),
+}
+
+impl ApplicationHandler for Engine {
+    fn resumed(&mut self, event_loop: &ActiveEventLoop) {
+        if self.gpu.is_some() {
+            return;
+        }
+        #[cfg(target_arch = "wasm32")]
+        if !matches!(*self.pending_gpu.borrow(), PendingGpu::NotStarted) {
+            return;
+        }
+
+        tracing::info!("Application resumed, initializing GPU");
+
+        let window_attrs = Window::default_attributes()
+            .with_title("nAIVE Engine")
+            .with_inner_size(winit::dpi::LogicalSize::new(1280, 720));
+
+        #[cfg(target_arch = "wasm32")]
+        let window_attrs = web_window_attributes(window_attrs);
+
+        let window = Arc::new(
+            event_loop
+                .create_window(window_attrs)
+                .expect("Failed to create window"),
+        );
+
+        let initial_wgsl = self.get_initial_shader();
+
+        #[cfg(not(target_arch = "wasm32"))]
+        {
+            let gpu_state = pollster::block_on(crate::renderer::init_gpu(
+                Arc::clone(&window),
+                &initial_wgsl,
+            ));
+            self.finish_gpu_init(gpu_state);
+        }
+
+        // A browser can't block while the GPU starts: start it in the
+        // background and finish when it's ready (`about_to_wait`).
+        #[cfg(target_arch = "wasm32")]
+        {
+            let pending = Rc::clone(&self.pending_gpu);
+            *pending.borrow_mut() = PendingGpu::Starting;
+            wasm_bindgen_futures::spawn_local(async move {
+                let gpu_state = crate::renderer::init_gpu(Arc::clone(&window), &initial_wgsl).await;
+                *pending.borrow_mut() = PendingGpu::Ready(Box::new(gpu_state));
+                window.request_redraw();
+            });
+        }
     }
 
     fn window_event(
@@ -2638,6 +2700,12 @@ impl ApplicationHandler for Engine {
     }
 
     fn about_to_wait(&mut self, _event_loop: &ActiveEventLoop) {
+        #[cfg(target_arch = "wasm32")]
+        if matches!(*self.pending_gpu.borrow(), PendingGpu::Ready(_)) {
+            if let PendingGpu::Ready(gpu_state) = self.pending_gpu.replace(PendingGpu::NotStarted) {
+                self.finish_gpu_init(*gpu_state);
+            }
+        }
         if let Some(gpu) = &self.gpu {
             gpu.window.request_redraw();
         }

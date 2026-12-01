@@ -93,7 +93,8 @@ fn legacy_builtin_for_pass_name(name: &str) -> Option<&'static str> {
 /// A shader source, or the WGSL `naive build` compiled from it (a bundle
 /// may ship only that).
 fn shader_exists(path: &Path) -> bool {
-    path.exists() || crate::shader::precompiled_wgsl_path(path).exists()
+    naive_core::files::exists(path)
+        || naive_core::files::exists(&crate::shader::precompiled_wgsl_path(path))
 }
 
 /// Load a project pipeline and give a version 1 file its 0.1.22 meaning,

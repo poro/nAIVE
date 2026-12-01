@@ -69,7 +69,7 @@ pub fn find_config(start_dir: &Path) -> Option<PathBuf> {
     let mut dir = start_dir.to_path_buf();
     loop {
         let candidate = dir.join("naive.yaml");
-        if candidate.exists() {
+        if naive_core::files::exists(&candidate) {
             return Some(candidate);
         }
         if !dir.pop() {
@@ -80,7 +80,7 @@ pub fn find_config(start_dir: &Path) -> Option<PathBuf> {
 
 /// Load and parse a `naive.yaml` file.
 pub fn load_config(path: &Path) -> Result<NaiveConfig, ConfigError> {
-    let contents = std::fs::read_to_string(path).map_err(ConfigError::Io)?;
+    let contents = naive_core::files::read_to_string(path).map_err(ConfigError::Io)?;
     let config: NaiveConfig = serde_norway::from_str(&contents).map_err(ConfigError::Parse)?;
     Ok(config)
 }
