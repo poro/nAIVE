@@ -61,7 +61,7 @@ naive test     # 5 headless tests</code></pre>
 <li><strong>The hook:</strong> Each drop is part aim, part luck. A seed that clips a red apple gets flung sideways, a brown walnut swallows its speed, and the golden pear in the middle pays 5 points every time a seed rattles off it.</li>
 <li><strong>Your choice:</strong> Where to drop from, and when to spend the three gusts each seed gets. A late gust that tips a seed into the 150 cup feels like a real save.</li>
 <li><strong>The pressure:</strong> 300 points from eight seeds. Scripted runs scored 220, 250 and 295, so a game usually comes down to the last seed.</li>
-<li><strong>Where it&rsquo;s thin:</strong> Once you know to aim for the middle, there isn&rsquo;t much more to learn. The moving branch meant to add that became a static bar because of an engine bug (fixed after 0.1.26).</li>
+<li><strong>Where it&rsquo;s thin:</strong> Once you know to aim for the middle, there isn&rsquo;t much more to learn. The moving branch meant to add that became a static bar because of an engine bug (fixed in 0.1.27).</li>
 </ul>
 <p class="fun-note">So far only scripted bots have played these games, so this is what each one is built to make fun, not a player&rsquo;s verdict.</p>
 
@@ -82,7 +82,7 @@ naive test     # 5 headless tests</code></pre>
 <tr><td><code>on_collision</code></td><td>The golden pear rings for points</td></tr>
 <tr><td><code>entity.spawn_ex</code>, <code>physics.apply_impulse</code></td><td>Seeds are spawned at the dropper; gusts push them</td></tr>
 <tr><td>Shared <code>game</code> table, <code>events.emit</code>, entity tags</td><td>Score, game state, cup values from <code>value_N</code> tags</td></tr>
-<tr><td><code>camera.shake</code>, <code>particles.spawn_burst</code></td><td>The 150 cup shakes the camera. Every cup also calls for a particle burst, but nAIVE 0.1.26 simulates particles without drawing them, so none appear in this build (fixed after 0.1.26 by <a href="https://github.com/poro/nAIVE/pull/106">#106</a>; see below).</td></tr>
+<tr><td><code>camera.shake</code>, <code>particles.spawn_burst</code></td><td>The 150 cup shakes the camera. Every cup also calls for a particle burst, but nAIVE 0.1.26 simulates particles without drawing them, so none appear in this build (fixed in 0.1.27 by <a href="https://github.com/poro/nAIVE/pull/106">#106</a>; see below).</td></tr>
 <tr><td><code>ui</code> HUD, <code>camera.world_to_screen</code>, <code>scene.load</code></td><td>Score panel, cup labels, end screen, R to restart</td></tr>
 </table>
 
@@ -105,13 +105,13 @@ naive test     # 5 headless tests</code></pre>
 
 <h2>What broke, and what's missing</h2>
 <ul>
-<li><strong><code>entity.set_position</code> does not move physics bodies.</strong> A dynamic body snaps back on the next physics step, and a kinematic body doesn't move at all. There is no other way to move one from Lua, so the planned branch that sweeps across the board is a static bar. Fixed in the engine by <a href="https://github.com/poro/nAIVE/pull/84">#84</a> (after 0.1.26).</li>
+<li><strong><code>entity.set_position</code> does not move physics bodies.</strong> A dynamic body snaps back on the next physics step, and a kinematic body doesn't move at all. There is no other way to move one from Lua, so the planned branch that sweeps across the board is a static bar. Fixed in 0.1.27 by <a href="https://github.com/poro/nAIVE/pull/84">#84</a>.</li>
 <li><strong>The headless test runner drops <code>entity.spawn</code> and <code>spawn_ex</code></strong>, which is why the board is generated YAML and the tests use their own scenes.</li>
 <li><strong><code>event_occurred</code> only matches string payload values</strong>, so <code>{ value = 150 }</code> never matched a numeric payload. The test matches the cup id instead.</li>
 <li>Test failure tracebacks name <code>test_runner.rs</code> instead of the test file.</li>
 <li>The <code>CLAUDE.md</code> that <code>naive init</code> writes is out of date: it says scripts have no <code>events.on</code>, <code>scene.load</code>, particles or camera shake, and all four exist.</li>
 <li>With the window in the background, <code>capture_frame</code> showed a stale HUD and the first two <code>benchmark</code> calls timed out. Both worked once the window was in front.</li>
-<li><strong>Particles are never drawn.</strong> <code>particles.spawn_burst</code> and <code>particle_emitter</code> run their simulation, but nothing in the renderer draws them, so the cup bursts are invisible. (Found while building the next game.) Fixed in the engine by <a href="https://github.com/poro/nAIVE/pull/106">#106</a> (after 0.1.26), which was checked on this board: a cup burst now shows as soft dots over the cup, and one placed behind the board is hidden. It also fixed bursts whose particles all lay on one curve.</li>
+<li><strong>Particles are never drawn.</strong> <code>particles.spawn_burst</code> and <code>particle_emitter</code> run their simulation, but nothing in the renderer draws them, so the cup bursts are invisible. (Found while building the next game.) Fixed in 0.1.27 by <a href="https://github.com/poro/nAIVE/pull/106">#106</a>, which was checked on this board: a cup burst now shows as soft dots over the cup, and one placed behind the board is hidden. It also fixed bursts whose particles all lay on one curve.</li>
 <li>HUD sizes are physical pixels, so the game scales its HUD by <code>screen_width / 1280</code> to read the same on a Retina display.</li>
 </ul>
 <figure><img src="/media/games/peg-orchard/burst.jpg" alt="A 2 by 2 grid: the peg board with a yellow box around the middle cup, then three close-ups of that cup showing a puff of pale gold sparks, the sparks rising and spreading, and fewer sparks scattered wider as the cup glows" width="1280" height="962" loading="lazy"><figcaption>A seed landing in the 150 cup on a build of master with the particle fix. Top left: the board, with a box around the cup. The other three, in reading order: close-ups 2, 12 and 32 frames after the seed entered the cup. The 150 cup also shakes the camera, so the close-ups shift a little. (The seed was placed above the cup over the command socket.)</figcaption></figure>
