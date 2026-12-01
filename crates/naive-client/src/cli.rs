@@ -62,8 +62,9 @@ pub enum Command {
     },
     /// Bundle game for standalone distribution
     Build {
-        /// Platform to build for. Must be the one you are running on: the
-        /// bundle contains this engine binary, so there is no cross-compiling.
+        /// Platform to build for: the one you are running on (the bundle
+        /// contains this engine binary, so there is no cross-compiling), or
+        /// `web` for a static website that plays the game in a browser.
         #[arg(long)]
         target: Option<String>,
     },

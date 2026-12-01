@@ -739,6 +739,24 @@ Players open `my-game.app`. On Linux the bundle is `dist/my-game-linux/` with th
 
 `naive build` signs the app ad hoc, which is enough to run it on your Mac. Other Macs will refuse an app downloaded from the internet unless it is signed with an Apple Developer ID and notarized; see [development and release checks](DEVELOPMENT.md#shipping-a-macos-app).
 
+### For the web
+
+```bash
+naive build --target web
+```
+
+This writes `dist/<name>-web/`, a static website that plays the game in any browser with WebGPU (Chrome and Edge 113+, Safari 26+). It holds the page, the web player (the engine built for WebAssembly) and your game's content in `game/`, with `game/files.json`, the list of files the page fetches. Upload the folder to any static host, or try it locally:
+
+```bash
+python3 -m http.server -d dist/my-game-web 8000   # then open http://localhost:8000/
+```
+
+The folder is named from your game's name in lowercase, with spaces as `-` (`Peg Orchard` becomes `peg-orchard-web`); the page shows the real name. Tests stay out of web builds.
+
+`naive build` copies the web player from your installation: Homebrew installs it with `naive`. Otherwise, unpack `naive-web-player-<version>.tar.gz` from the matching [release](https://github.com/poro/nAIVE/releases) beside the `naive` binary, or set `NAIVE_WEB_PLAYER` to a player folder you built with `scripts/build-web.sh` (its `web/`).
+
+In the browser the game's files are downloaded before it starts, so keep content small. Shaders must be WGSL, which `naive build` compiles for you. glTF meshes must be GLB or embed their buffers and images (external files are not loaded yet). Sound starts after the player first presses a key, clicks or touches the page, as browsers require.
+
 ## 10. Publishing
 
 > **Coming Soon**: The nAIVE World Server will allow publishing games to a global network where players connect directly without downloads.

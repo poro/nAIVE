@@ -25,7 +25,13 @@ for root, dirs, names in os.walk(src):
         os.makedirs(os.path.join(out, os.path.dirname(rel)), exist_ok=True)
         shutil.copy2(os.path.join(root, name), os.path.join(out, rel))
         files.append(rel)
+name = os.path.basename(os.path.abspath(src))
+with open(os.path.join(src, "naive.yaml")) as f:
+    for line in f:
+        if line.startswith("name:"):
+            name = line.split(":", 1)[1].strip().strip("'\"")
+            break
 with open(os.path.join(out, "files.json"), "w") as f:
-    json.dump(files, f, indent=1)
+    json.dump({"name": name, "files": files}, f, indent=1)
 print(f"staged {len(files)} files in {out}")
 PY
