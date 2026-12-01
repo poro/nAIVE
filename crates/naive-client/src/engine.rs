@@ -902,6 +902,10 @@ impl Engine {
 
     /// Start the file watcher on the project directory.
     fn start_watcher(&mut self) {
+        if cfg!(target_arch = "wasm32") {
+            // The browser has no project files to watch; don't warn about it.
+            return;
+        }
         match crate::watcher::start_watching_all(&self.project_root) {
             Ok((watcher, rx)) => {
                 self._watcher = Some(watcher);

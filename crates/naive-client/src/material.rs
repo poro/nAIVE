@@ -75,7 +75,7 @@ impl MaterialCache {
         let mat_file = naive_sim::assets::load_material(project_root, material_path)?;
 
         let uniform = MaterialUniform::from_properties(&mat_file.properties);
-        tracing::warn!(
+        tracing::debug!(
             "Material '{}' base_color=[{:.3},{:.3},{:.3},{:.3}] roughness={:.2}",
             material_path,
             uniform.base_color[0],

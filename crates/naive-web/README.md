@@ -26,6 +26,20 @@ python3 -m http.server -d web 8000               # open http://localhost:8000/
 `web/<name>/`; open it with `?game=<name>`. `?scene=` and `?pipeline=`
 override the game's defaults.
 
+## Check every game and demo
+
+```bash
+scripts/build-web.sh                             # the player, in web/
+cargo build -p naive-runtime --bin naive         # the exporter
+scripts/web-smoke.sh                             # or: scripts/web-smoke.sh games/peg-orchard
+```
+
+`scripts/web-smoke.sh` exports each game in `games/` and the demo project
+with `naive build --target web`, serves them, and plays each page (the ten
+games and the 19 `naive demo` demos) in headless Chrome on WebGPU. It fails on
+a page that doesn't start, a GPU error, a panic or a logged warning, and
+leaves screenshots in `target/web-smoke/`. It needs Chrome and Node 22+.
+
 ## What differs from the desktop
 
 - **Files** come from memory (`naive_core::files`), installed by the page
@@ -38,6 +52,9 @@ override the game's defaults.
   (`web/audio-unlock.js`), as browsers require.
 - **No command socket**, so MCP tools, `naive test` and `dev.log` upload stay
   native.
+- **Mouse look** follows the mouse even when the browser refuses pointer
+  lock. Not yet checked where it is granted: when Esc releases the lock, the
+  engine may not see the key, keep the cursor hidden and not lock again.
 
 ## Browser support
 

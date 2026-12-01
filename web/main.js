@@ -34,12 +34,23 @@ const log = (msg, cls = '') => {
     }
     let bytes = 0;
     const queue = [...files];
-    // A few at a time: simple static servers drop connections under a burst.
+    // A few at a time, retrying a dropped connection: simple static servers
+    // drop some under a burst.
+    const download = async path => {
+      for (let attempt = 1; ; attempt++) {
+        try {
+          const response = await fetch(`${game}/${path}`);
+          if (!response.ok) throw new Error(`${path}: HTTP ${response.status}`);
+          return new Uint8Array(await response.arrayBuffer());
+        } catch (err) {
+          if (attempt === 3 || err.message?.includes('HTTP')) throw err;
+          await new Promise(resolve => setTimeout(resolve, 200 * attempt));
+        }
+      }
+    };
     await Promise.all(Array.from({ length: 6 }, async () => {
       for (let path; (path = queue.shift()) !== undefined;) {
-        const response = await fetch(`${game}/${path}`);
-        if (!response.ok) throw new Error(`${path}: HTTP ${response.status}`);
-        const data = new Uint8Array(await response.arrayBuffer());
+        const data = await download(path);
         bytes += data.length;
         add_file(path, data);
       }

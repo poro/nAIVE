@@ -56,7 +56,8 @@ pub fn compile_triangle_shader(
 ) -> Result<String, ShaderError> {
     if let Some(path) = slang_path {
         if !naive_core::files::exists(path) {
-            tracing::warn!("SLANG file not found: {:?}, using fallback WGSL", path);
+            // Games rarely have one; the built-in triangle is only drawn with no scene.
+            tracing::debug!("No {:?}, using the built-in triangle", path);
             return Ok(get_triangle_wgsl());
         }
 
@@ -1531,6 +1532,8 @@ fn fs_main(in: VertexOutput) -> @location(0) vec4<f32> {
     }
 
     discard;
+    // WGSL requires a return here; browsers reject the shader without one.
+    return vec4<f32>(0.0);
 }
 "#
     .to_string()
@@ -1967,6 +1970,95 @@ mod tests {
         ];
         for (name, source) in &shaders {
             validate(name, source);
+        }
+    }
+
+    /// Whether every path through `block` ends in a `return`, by WGSL's
+    /// behavior rules: `discard` does not end a function, an `if` returns
+    /// only if both branches do, a `switch` only if every case does.
+    fn always_returns(block: &naga::Block) -> bool {
+        block.iter().any(|statement| match statement {
+            naga::Statement::Return { .. } => true,
+            naga::Statement::Block(inner) => always_returns(inner),
+            naga::Statement::If { accept, reject, .. } => {
+                always_returns(accept) && always_returns(reject)
+            }
+            naga::Statement::Switch { cases, .. } => cases
+                .iter()
+                .all(|case| case.fall_through || always_returns(&case.body)),
+            _ => false,
+        })
+    }
+
+    /// The functions of `source` that return a value but can reach their end
+    /// without a `return`. wgpu's native compiler accepts these; browsers
+    /// reject the whole shader.
+    fn functions_missing_a_return(name: &str, source: &str) -> Vec<String> {
+        let module = validate(name, source);
+        let functions = module.functions.iter().map(|(_, function)| function);
+        let entry_points = module.entry_points.iter().map(|entry| &entry.function);
+        functions
+            .chain(entry_points)
+            .filter(|function| function.result.is_some() && !always_returns(&function.body))
+            .map(|function| function.name.clone().unwrap_or_default())
+            .collect()
+    }
+
+    #[test]
+    fn a_function_that_ends_in_discard_is_missing_a_return() {
+        let source =
+            "@fragment fn fs_main(@builtin(position) p: vec4<f32>) -> @location(0) vec4<f32> {
+            if p.x > 1.0 { return vec4<f32>(1.0); } else if p.y > 1.0 { return vec4<f32>(0.5); }
+            discard;
+        }";
+        assert_eq!(functions_missing_a_return("example", source), ["fs_main"]);
+        let fixed = source.replace("discard;", "discard;\nreturn vec4<f32>(0.0);");
+        assert!(functions_missing_a_return("example", &fixed).is_empty());
+    }
+
+    /// Browsers hold WGSL to rules wgpu's native compiler skips. Every
+    /// function that returns a value must return on every path.
+    #[test]
+    fn built_in_shaders_return_on_every_path() {
+        let shaders: [(&str, String); 19] = [
+            ("triangle", get_triangle_wgsl()),
+            ("mesh forward", get_mesh_forward_wgsl()),
+            ("gbuffer", get_gbuffer_wgsl()),
+            ("deferred light", get_deferred_light_wgsl()),
+            ("splat render", get_splat_render_wgsl()),
+            (
+                "deferred light with splats",
+                get_deferred_light_with_splats_wgsl(),
+            ),
+            ("bloom", get_bloom_wgsl()),
+            ("tonemap", get_tonemap_wgsl()),
+            ("fxaa", get_fxaa_wgsl()),
+            ("shadow depth", get_shadow_depth_wgsl()),
+            (
+                "swarm compute",
+                crate::swarm::SWARM_COMPUTE_WGSL.to_string(),
+            ),
+            ("splat sort", crate::splat::sort::SORT_WGSL.to_string()),
+            ("splat binning", crate::splat::raster::BIN_WGSL.to_string()),
+            (
+                "splat raster",
+                crate::splat::raster::RASTER_WGSL.to_string(),
+            ),
+            (
+                "splat resolve",
+                crate::splat::raster::RESOLVE_WGSL.to_string(),
+            ),
+            ("particles", crate::particles::PARTICLE_SHADER.to_string()),
+            ("debug draw", crate::debug_draw::DEBUG_WGSL.to_string()),
+            ("ui colored", crate::ui::COLORED_WGSL.to_string()),
+            ("ui textured", crate::ui::TEXTURED_WGSL.to_string()),
+        ];
+        for (name, source) in &shaders {
+            let missing = functions_missing_a_return(name, source);
+            assert!(
+                missing.is_empty(),
+                "{name}: {missing:?} can end without a return"
+            );
         }
     }
 
