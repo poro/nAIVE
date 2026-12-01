@@ -35,7 +35,7 @@ const VERTEX_LAYOUT: wgpu::VertexBufferLayout<'static> = wgpu::VertexBufferLayou
 
 // ── WGSL shader ─────────────────────────────────────────────────────
 
-const DEBUG_WGSL: &str = r#"
+pub(crate) const DEBUG_WGSL: &str = r#"
 struct Camera {
     view: mat4x4<f32>,
     projection: mat4x4<f32>,

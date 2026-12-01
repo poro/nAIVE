@@ -37,7 +37,7 @@ const VERTEX_LAYOUT: wgpu::VertexBufferLayout<'static> = wgpu::VertexBufferLayou
 
 // ── WGSL shaders ────────────────────────────────────────────────────
 
-const COLORED_WGSL: &str = r#"
+pub(crate) const COLORED_WGSL: &str = r#"
 struct Proj { m: mat4x4<f32> };
 @group(0) @binding(0) var<uniform> proj: Proj;
 
@@ -62,7 +62,7 @@ struct VOut {
 }
 "#;
 
-const TEXTURED_WGSL: &str = r#"
+pub(crate) const TEXTURED_WGSL: &str = r#"
 struct Proj { m: mat4x4<f32> };
 @group(0) @binding(0) var<uniform> proj: Proj;
 @group(1) @binding(0) var font_tex: texture_2d<f32>;

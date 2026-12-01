@@ -41,9 +41,8 @@ What it took:
 | Audio | kira on Web Audio; `web/audio-unlock.js` resumes it on the first input |
 | notify, tokio, ureq, libc, chrono | Native only: no hot reload, command socket, dev-log upload or remote beautify |
 
-Not done yet: external glTF buffers and images, the
-other games and demos (each may hit more shader or limit differences), and a
-size pass (the engine is 12.5 MB, 3.7 MB gzipped, before `wasm-opt`).
+Not done yet: external glTF buffers and images, and a size pass (the engine
+is 12.5 MB, 3.7 MB gzipped, before `wasm-opt`).
 
 ## v1.5 — `naive build --target web` (DONE)
 
@@ -54,6 +53,21 @@ beside the binary, or the source checkout's `web/`, and warns when the
 player's version differs from `naive`'s. Each release builds the player once
 (`web-player` job in `release.yml`) and attaches
 `naive-web-player-X.Y.Z.tar.gz`; the Homebrew formula installs it.
+
+## v1.6 — Every game and demo (DONE)
+
+All ten games in `games/` and the 19 `naive demo` demos run in Chrome and
+render like the desktop; the games take their keys and mouse. One built-in
+shader needed a fix: the deferred lighting + splat composite pass ended in
+`discard` with no `return`, which Chrome rejects (missing return at end of
+function) and naga accepts. `built_in_shaders_return_on_every_path` now holds
+every built-in WGSL shader to that rule natively, and `scripts/web-smoke.sh`
+plays every game and demo in headless Chrome and fails on any GPU error,
+panic or warning.
+
+Known gaps: pointer lock is untested where the browser grants it (after Esc
+releases it, the engine may keep the cursor hidden and not lock again); the
+smoke test runs locally, since CI runners have no GPU.
 
 ## v2 — Demo browser in the browser
 
