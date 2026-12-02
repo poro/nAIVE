@@ -57,7 +57,8 @@ const log = (msg, cls = '') => {
     }));
     log(`${files.length} game files (${(bytes / 1024).toFixed(0)} KB) loaded`, 'ok');
     run_game(params.get('scene'), params.get('pipeline'));
-    document.getElementById('naive-canvas').focus();
+    // Focus for the keyboard without scrolling the page to the canvas.
+    document.getElementById('naive-canvas').focus({ preventScroll: true });
     log('running', 'ok');
     window.naiveStarted = true;
   } catch (err) {

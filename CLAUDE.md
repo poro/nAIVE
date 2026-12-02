@@ -276,3 +276,8 @@ each in headless Chrome, failing on GPU errors, panics or warnings.
    `crates/naive-runtime`) so `naive build` can bundle it, and install the
    `web-player` resource into `share/naive/web` so `naive build --target web`
    finds it.
+5. Run `scripts/deploy-play-site.sh` (after `scripts/build-web.sh` and a
+   `cargo build -p naive-runtime --bin naive`) so the games on naive.dev/play
+   run the new engine. A Cloudflare Worker serves `/play`
+   (`web/play/wrangler.jsonc`); wrangler must be signed in to the account
+   that owns naive.dev.

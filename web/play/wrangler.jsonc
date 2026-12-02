@@ -1,0 +1,18 @@
+// The Worker behind naive.dev/play: static files only, one web player shared
+// by every game. scripts/build-play-site.sh writes them to target/play-site;
+// scripts/deploy-play-site.sh builds and deploys. The rest of naive.dev is
+// served from site/ by its own host, so the routes cover /play only.
+{
+  "name": "naive-play",
+  "compatibility_date": "2026-11-30",
+  "assets": {
+    "directory": "../../target/play-site",
+    "base_path": "/play",
+    "html_handling": "auto-trailing-slash"
+  },
+  "routes": [
+    { "pattern": "naive.dev/play", "zone_name": "naive.dev" },
+    { "pattern": "naive.dev/play/*", "zone_name": "naive.dev" }
+  ],
+  "workers_dev": false
+}

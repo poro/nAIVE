@@ -26,6 +26,14 @@ python3 -m http.server -d web 8000               # open http://localhost:8000/
 `web/<name>/`; open it with `?game=<name>`. `?scene=` and `?pipeline=`
 override the game's defaults.
 
+## naive.dev/play
+
+`scripts/build-play-site.sh` builds every game in `games/` into one site with
+a shared player (`target/play-site`), and `scripts/deploy-play-site.sh`
+deploys it to the Cloudflare Worker behind `naive.dev/play`
+(`web/play/wrangler.jsonc`). Run it after a release, or after changing a game
+or the engine, so the games there run the current engine.
+
 ## Check every game and demo
 
 ```bash
@@ -48,6 +56,9 @@ leaves screenshots in `target/web-smoke/`. It needs Chrome and Node 22+.
   own Slang shaders needs the `.slang.wgsl` files `naive build` writes.
 - **glTF** must be GLB or use data URIs; external `.bin` and image files are
   not loaded yet.
+- **Canvas size** comes from the page: give `#naive-canvas` a CSS size and
+  the engine renders at that size (in device pixels) and follows it when the
+  page resizes it.
 - **Audio** starts on the player's first key press, click or touch
   (`web/audio-unlock.js`), as browsers require.
 - **No command socket**, so MCP tools, `naive test` and `dev.log` upload stay

@@ -2571,7 +2571,14 @@ fn web_window_attributes(
         .and_then(|document| document.get_element_by_id("naive-canvas"))
         .and_then(|element| element.dyn_into::<web_sys::HtmlCanvasElement>().ok());
     match canvas {
-        Some(canvas) => attributes.with_canvas(Some(canvas)),
+        Some(canvas) => {
+            // The page lays out its canvas. A window size would pin the
+            // canvas's CSS size and crop it in a narrower column; without one
+            // the engine follows the canvas's size as the page resizes it.
+            let mut attributes = attributes.with_canvas(Some(canvas));
+            attributes.inner_size = None;
+            attributes
+        }
         None => attributes.with_append(true),
     }
 }

@@ -69,6 +69,21 @@ Known gaps: pointer lock is untested where the browser grants it (after Esc
 releases it, the engine may keep the cursor hidden and not lock again); the
 smoke test runs locally, since CI runners have no GPU.
 
+## v1.7 — naive.dev/play (DONE)
+
+Every game plays at `naive.dev/play/<game>/`, and `naive.dev/play/` lists
+them. A Cloudflare Worker with static assets serves the routes `naive.dev/play`
+and `naive.dev/play/*` (`web/play/wrangler.jsonc`, `assets.base_path = "/play"`);
+the rest of naive.dev comes from `site/` as before. All games share one copy
+of the web player, so a browser downloads the engine once: 12.5 MB of wasm,
+3.5 MB over the wire with Cloudflare's brotli. `scripts/build-play-site.sh`
+assembles it (the game list is built from the cards in `site/games.html`,
+each game page from `web/play/game.html`), and `scripts/deploy-play-site.sh`
+builds and deploys it. Each game's post on naive.dev links to its player.
+
+Deploys run from a machine with wrangler signed in; deploying from CI would
+need a Cloudflare API token as a repository secret.
+
 ## v2 — Demo browser in the browser
 
 - Bake the 19 embedded demo YAML + Lua scripts (already `include_str!`'d) into wasm.
@@ -89,12 +104,9 @@ smoke test runs locally, since CI runners have no GPU.
 
 ## Hosting
 
-The `web/` directory is fully static. Any host works:
-
-- GitHub Pages (publish `web/` from a build action)
-- Cloudflare Pages
-- Vercel static deployment
-- The existing naive.dev origin (drop `web/` at `/play/`)
+The `web/` directory and every `naive build --target web` export are fully
+static, so any host works. naive.dev/play is a Cloudflare Worker with static
+assets (see v1.7).
 
 WebGPU requires HTTPS in production. Cross-origin isolation (`COOP: same-origin`, `COEP: require-corp`) is **not** required for WebGPU itself but is needed if/when we add `SharedArrayBuffer`-based threading.
 
