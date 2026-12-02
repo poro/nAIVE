@@ -230,3 +230,74 @@ jobs:
         run: cargo clippy --locked -p naive-web --target wasm32-unknown-unknown -- -D warnings
       - name: Check default simulation without Lua
         run: cargo check --locked -p naive-sim --no-default-features --target wasm32-unknown-unknown
+
+  browser:
+    name: Browser (Chrome on WebGPU)
+    # Builds the engine for the browser and plays every game and demo in
+    # headless Chrome (scripts/web-smoke.sh). Browsers hold WGSL to rules
+    # wgpu's native compiler skips, so a shader can pass every native test
+    # and still fail here. The macOS runner gives Chrome a real WebGPU adapter.
+    runs-on: macos-latest
+    timeout-minutes: 60
+    env:
+      CC_wasm32_unknown_unknown: /opt/homebrew/opt/llvm/bin/clang
+      AR_wasm32_unknown_unknown: /opt/homebrew/opt/llvm/bin/llvm-ar
+      WASI_SYSROOT: /opt/homebrew/share/wasi-sysroot
+      # The most the engine (web/pkg/naive_web_bg.wasm, after wasm-opt) may
+      # weigh gzipped, about 5% above its size when this was set. Raise it on
+      # purpose, in the pull request that needs it, saying why.
+      WEB_WASM_GZIP_BUDGET: "2920000"
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          lfs: true
+
+      - name: Install clang, wasi-libc and wasm-opt
+        run: brew install llvm wasi-libc binaryen
+
+      - name: Install Rust with the wasm target
+        run: |
+          rustup toolchain install "$RUST_TOOLCHAIN" --profile minimal --target wasm32-unknown-unknown
+          rustup default "$RUST_TOOLCHAIN"
+
+      - uses: Swatinem/rust-cache@v2
+
+      - name: Install wasm-bindgen (the version Cargo.lock uses)
+        run: |
+          version=$(grep -A1 '^name = "wasm-bindgen"$' Cargo.lock | sed -n 's/^version = "\(.*\)"$/\1/p')
+          if [ "$(wasm-bindgen --version 2>/dev/null | cut -d' ' -f2)" != "$version" ]; then
+            cargo install wasm-bindgen-cli --version "$version" --locked --force
+          fi
+
+      - name: Build the web player
+        run: scripts/build-web.sh
+
+      - name: The engine stays within its download budget
+        run: |
+          wasm=web/pkg/naive_web_bg.wasm
+          gzipped=$(gzip -9 -c "$wasm" | wc -c | tr -d ' ')
+          echo "$wasm: $(wc -c < "$wasm" | tr -d ' ') bytes, $gzipped gzipped (budget $WEB_WASM_GZIP_BUDGET)"
+          if [ "$gzipped" -gt "$WEB_WASM_GZIP_BUDGET" ]; then
+            echo "::error::The web engine is $gzipped bytes gzipped, over its budget of $WEB_WASM_GZIP_BUDGET (WEB_WASM_GZIP_BUDGET in ci.yml)"
+            exit 1
+          fi
+
+      # No game or demo pipeline uses a project Slang shader, so naive exports
+      # them without the Slang SDK.
+      - name: Build naive to export the games
+        run: cargo build --locked -p naive-runtime --no-default-features --bin naive
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+
+      - name: Play every game and demo in headless Chrome
+        run: scripts/web-smoke.sh
+
+      - name: Keep the screenshots
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: web-smoke
+          path: target/web-smoke/
+          if-no-files-found: ignore

@@ -192,8 +192,8 @@ jobs:
         with:
           lfs: true
 
-      - name: Install clang and wasi-libc
-        run: brew install llvm wasi-libc
+      - name: Install clang, wasi-libc and wasm-opt
+        run: brew install llvm wasi-libc binaryen
 
       - name: Install Rust with the wasm target
         run: |

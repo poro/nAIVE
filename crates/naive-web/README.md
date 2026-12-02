@@ -42,11 +42,22 @@ cargo build -p naive-runtime --bin naive         # the exporter
 scripts/web-smoke.sh                             # or: scripts/web-smoke.sh games/peg-orchard
 ```
 
+CI runs it on every pull request (the Browser job, on a macOS runner, whose
+GPU gives headless Chrome a real WebGPU adapter), along with a budget on the
+engine's gzipped size.
+
 `scripts/web-smoke.sh` exports each game in `games/` and the demo project
 with `naive build --target web`, serves them, and plays each page (the ten
 games and the 19 `naive demo` demos) in headless Chrome on WebGPU. It fails on
 a page that doesn't start, a GPU error, a panic or a logged warning, and
 leaves screenshots in `target/web-smoke/`. It needs Chrome and Node 22+.
+
+## Size
+
+`scripts/build-web.sh` builds with the `web` Cargo profile (one codegen unit,
+`opt-level = "s"`) and runs `wasm-opt -O3` when binaryen is installed: the
+engine is 7.3 MB of wasm, 2.8 MB gzipped (3.7 MB before). Size-tuned code costs
+about 7% more CPU per frame in a physics-heavy demo, under 1 ms a frame.
 
 ## What differs from the desktop
 
@@ -59,6 +70,9 @@ leaves screenshots in `target/web-smoke/`. It needs Chrome and Node 22+.
 - **Canvas size** comes from the page: give `#naive-canvas` a CSS size and
   the engine renders at that size (in device pixels) and follows it when the
   page resizes it.
+- **The frame loop** waits for the browser's animation frames instead of
+  polling, so a game uses the main thread only while it works on a frame
+  (under 1 ms a frame for the demos), not all of it.
 - **Audio** starts on the player's first key press, click or touch
   (`web/audio-unlock.js`), as browsers require.
 - **No command socket**, so MCP tools, `naive test` and `dev.log` upload stay

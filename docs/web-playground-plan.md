@@ -41,8 +41,7 @@ What it took:
 | Audio | kira on Web Audio; `web/audio-unlock.js` resumes it on the first input |
 | notify, tokio, ureq, libc, chrono | Native only: no hot reload, command socket, dev-log upload or remote beautify |
 
-Not done yet: external glTF buffers and images, and a size pass (the engine
-is 12.5 MB, 3.7 MB gzipped, before `wasm-opt`).
+Not done yet: external glTF buffers and images.
 
 ## v1.5 — `naive build --target web` (DONE)
 
@@ -83,6 +82,20 @@ builds and deploys it. Each game's post on naive.dev links to its player.
 
 Deploys run from a machine with wrangler signed in; deploying from CI would
 need a Cloudflare API token as a repository secret.
+
+## v1.8 — Browser CI and size (DONE)
+
+- CI's Browser job (macOS: its GPU gives headless Chrome a real WebGPU
+  adapter; Linux runners only get SwiftShader) builds the engine for the web,
+  checks its gzipped size against `WEB_WASM_GZIP_BUDGET`, and plays every
+  game and demo with `scripts/web-smoke.sh`.
+- Size: the `web` Cargo profile (one codegen unit, `opt-level = "s"`) plus
+  `wasm-opt -O3` take the engine from 12.5 MB (3.70 MB gzipped) to 7.3 MB
+  (2.78 MB gzipped). Lua's errors, `pcall` and the script CPU limit still work
+  after wasm-opt.
+- The page's event loop waits for animation frames instead of polling, which
+  kept a CPU core busy between frames: 15.9 ms of main-thread work per frame
+  fell to 0.6-0.8 ms.
 
 ## v2 — Demo browser in the browser
 
