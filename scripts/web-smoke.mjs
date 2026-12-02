@@ -6,6 +6,7 @@
 //   CHROME        Chrome binary (default: Google Chrome on macOS, else google-chrome)
 //   CHROME_FLAGS  extra flags, space-separated (for example a software WebGPU adapter)
 //   SETTLE        milliseconds to let each page run before the screenshot (default 4000)
+//   ANSWER_TIMEOUT  milliseconds Chrome gets to answer each request (default 20000)
 import { spawn } from "node:child_process";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -20,6 +21,9 @@ const chrome = process.env.CHROME ||
   (process.platform === "darwin" ? "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome" : "google-chrome");
 const extraFlags = (process.env.CHROME_FLAGS || "").split(" ").filter(Boolean);
 const settle = Number(process.env.SETTLE || 4000);
+// How long Chrome gets to answer any one request. A page that hangs its main
+// thread or its GPU fails here instead of stalling the whole run.
+const answerTimeout = Number(process.env.ANSWER_TIMEOUT || 20000);
 const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
 
 // Expected in every run: audio waits for the first input, and the demo
@@ -42,10 +46,18 @@ for (const page of pages) {
     `--remote-debugging-port=${port}`, `--user-data-dir=${profile}`, "--window-size=1280,800",
     ...extraFlags, "about:blank",
   ], { stdio: ["ignore", "ignore", "pipe"] });
+  let exited = false;
+  browser.on("exit", () => { exited = true; });
   // Chrome prints GPU device errors here even when the page's console misses them.
+  // The last lines are kept to explain a page that hangs.
+  const recent = [];
   browser.stderr.on("data", data => {
     for (const line of String(data).split("\n")) {
       if (/gpu_device\.cc|panicked/.test(line)) problems.push(line.replace(/^\[[^\]]*\] /, ""));
+      if (line.trim() && !line.startsWith("DevTools listening")) {
+        recent.push(line.replace(/^\[[^\]]*\] /, ""));
+        if (recent.length > 8) recent.shift();
+      }
     }
   });
   let started = false;
@@ -80,9 +92,24 @@ for (const page of pages) {
         problems.push(`${entry.source} ${entry.level}: ${entry.text}${entry.url ? ` (${entry.url})` : ""}`);
       }
     });
-    const send = (method, params = {}) => new Promise(resolve => {
+    let lost = null;
+    socket.addEventListener("close", () => {
+      lost = "Chrome closed the connection (it may have crashed)";
+      for (const resolve of pending.values()) resolve({ lost });
+      pending.clear();
+    });
+    const send = (method, params = {}) => new Promise((resolve, reject) => {
+      if (lost) return reject(new Error(lost));
       const call = ++id;
-      pending.set(call, resolve);
+      const timer = setTimeout(() => {
+        pending.delete(call);
+        reject(new Error(`${method} got no answer in ${answerTimeout / 1000} seconds; the page or its GPU is hung`));
+      }, answerTimeout);
+      pending.set(call, message => {
+        clearTimeout(timer);
+        if (message.lost) reject(new Error(message.lost));
+        else resolve(message);
+      });
       socket.send(JSON.stringify({ id: call, method, params }));
     });
     const evaluate = async expression =>
@@ -102,16 +129,21 @@ for (const page of pages) {
     socket.close();
   } catch (error) {
     problems.push(`harness: ${error.message || error}`);
+    for (const line of recent) problems.push(`chrome: ${line}`);
   }
+  // A hung GPU can keep Chrome from exiting on SIGTERM.
   browser.kill();
+  for (let i = 0; i < 30 && !exited; i++) await sleep(100);
+  if (!exited) browser.kill("SIGKILL");
   await sleep(300);
   rmSync(profile, { recursive: true, force: true });
   const real = [...new Set(problems.filter(p => !harmless.some(pattern => pattern.test(p))))];
   results.push({ name, url, started, problems: real });
+  // Written after every page so a run that is cut short still says how far it got.
+  writeFileSync(join(outDir, "results.json"), JSON.stringify(results, null, 1));
   console.log(`${real.length ? "FAIL" : "ok  "}  ${name}`);
-  for (const problem of real.slice(0, 6)) console.log(`        ${problem.slice(0, 300).replace(/\n/g, " ")}`);
+  for (const problem of real.slice(0, 10)) console.log(`        ${problem.slice(0, 300).replace(/\n/g, " ")}`);
 }
-writeFileSync(join(outDir, "results.json"), JSON.stringify(results, null, 1));
 const failed = results.filter(r => r.problems.length).length;
 console.log(`\n${results.length - failed} of ${results.length} pages ran cleanly; screenshots in ${outDir}`);
 process.exit(failed ? 1 : 0);

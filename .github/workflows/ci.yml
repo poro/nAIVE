@@ -292,6 +292,8 @@ jobs:
           node-version: 24
 
       - name: Play every game and demo in headless Chrome
+        # About 7 seconds a page; a hung page fails after 20 seconds on its own.
+        timeout-minutes: 20
         run: scripts/web-smoke.sh
 
       - name: Keep the screenshots
