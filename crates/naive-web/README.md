@@ -44,13 +44,15 @@ scripts/web-smoke.sh                             # or: scripts/web-smoke.sh game
 
 CI runs it on every pull request (the Browser job, on a macOS runner, whose
 GPU gives headless Chrome a real WebGPU adapter), along with a budget on the
-engine's gzipped size.
+engine's gzipped size. The Browser job is a required check on master.
 
 `scripts/web-smoke.sh` exports each game in `games/` and the demo project
 with `naive build --target web`, serves them, and plays each page (the ten
 games and the 19 `naive demo` demos) in headless Chrome on WebGPU. It fails on
 a page that doesn't start, a GPU error, a panic or a logged warning, and
-leaves screenshots in `target/web-smoke/`. It needs Chrome and Node 22+.
+leaves screenshots and `results.json` in `target/web-smoke/`. A page that
+stops answering (a hung main thread or GPU) fails after 20 seconds with
+Chrome's last log lines, and the run moves on. It needs Chrome and Node 22+.
 
 ## Size
 
