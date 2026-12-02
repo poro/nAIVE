@@ -241,6 +241,8 @@ footer a{color:var(--text2)}
 .game-post .pitch{font-size:1.1rem;color:var(--text);margin-bottom:24px}
 .game-post .facts{display:flex;flex-wrap:wrap;gap:10px;margin:0 0 28px}
 .game-post .facts span{font-family:var(--mono);font-size:0.75rem;background:var(--bg3);color:var(--cyan);padding:4px 10px;border-radius:4px}
+.game-post .play-cta{margin:0 0 28px}
+.game-post .play-cta a,.game-post .play-cta a:hover{color:#fff;text-decoration:none}
 .game-grid{display:grid;grid-template-columns:repeat(2,1fr);gap:24px;margin:28px 0}
 .game-card{display:block;background:var(--bg2);border:1px solid var(--border);border-radius:14px;overflow:hidden;transition:border-color .2s;color:inherit}
 .game-card:hover{border-color:var(--accent)}

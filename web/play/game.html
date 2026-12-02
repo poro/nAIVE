@@ -1,0 +1,45 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>{{NAME}} — Play — nAIVE Engine</title>
+<meta name="description" content="Play {{NAME}}, a game built with the nAIVE engine, in your browser on WebGPU.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;700&family=Inter:wght@300;400;500;600;700;800;900&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/css/style.css">
+<style>
+  .play-head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 8px 24px; margin-bottom: 18px; }
+  .play-head h1 { font-size: 1.8rem; margin: 0; }
+  .play-head .links { font-size: 0.9rem; color: var(--text2); }
+  /* As wide as the page, but short enough to fit the window with the header. */
+  .play { max-width: max(480px, calc((100vh - 230px) * 16 / 9)); margin: 0 auto; }
+  .canvas-wrap { border-radius: 12px; overflow: hidden; border: 1px solid var(--border); box-shadow: 0 24px 60px rgba(0,0,0,0.45); }
+  canvas { display: block; width: 100%; aspect-ratio: 16 / 9; background: #000; outline: none; }
+  .play-note { margin-top: 14px; color: var(--text2); font-size: 0.9rem; }
+  .status { margin-top: 8px; color: var(--text3); font-family: var(--mono); font-size: 0.75rem; white-space: pre-wrap; }
+  .status .err { color: var(--red); }
+</style>
+</head>
+<body>
+
+{{NAV}}
+
+<div class="doc-page">
+  <div class="container play">
+    <div class="play-head">
+      <h1 id="game-name">{{NAME}}</h1>
+      <div class="links"><a href="/game-{{GAME}}.html">How to play it, and how it was built</a> &middot; <a href="/play/">All games</a></div>
+    </div>
+    <div class="canvas-wrap"><canvas id="naive-canvas" tabindex="0"></canvas></div>
+    <p class="play-note">Click the game to give it the keyboard. It needs a keyboard and a browser with WebGPU: Chrome or Edge, or Safari 26 or later. <span id="made-with"></span></p>
+    <div id="status" class="status">loading…</div>
+    <noscript>The game needs JavaScript and a browser with WebGPU.</noscript>
+  </div>
+</div>
+
+<script src="../audio-unlock.js"></script>
+<script type="module" src="../main.js"></script>
+</body>
+</html>
