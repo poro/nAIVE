@@ -105,6 +105,15 @@ opt-level = 1
 opt-level = 3
 lto = true
 
+# The browser build (scripts/build-web.sh). One codegen unit and size-tuned
+# code, then wasm-opt, make the engine 25% smaller to download (3.70 to
+# 2.78 MB gzipped) for about 7% more CPU per frame in a physics-heavy demo,
+# well under 1 ms of a 16.7 ms frame. Desktop release builds are unchanged.
+[profile.web]
+inherits = "release"
+codegen-units = 1
+opt-level = "s"
+
 # Builds Lua for wasm32-unknown-unknown (the browser) as well; see
 # third_party/lua-src/src/lib.rs. Native builds are unchanged.
 [patch.crates-io]

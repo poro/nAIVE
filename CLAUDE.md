@@ -237,10 +237,13 @@ cd project && cargo run --locked -p naive-runtime --bin naive -- test   # Lua sc
 
 For rendering changes, also compare `capture_frame` PNGs from master and the
 branch (byte-identical for a static scene, or look at them) and say which in
-the pull request. Browsers hold WGSL to rules wgpu's native compiler skips, so
-for shader or renderer changes also run `scripts/web-smoke.sh` (after
-`scripts/build-web.sh`): it exports every game and demo for the web and plays
-each in headless Chrome, failing on GPU errors, panics or warnings.
+the pull request. Browsers hold WGSL to rules wgpu's native compiler skips:
+CI's Browser job (a required check on master) builds the engine for the web
+and runs `scripts/web-smoke.sh`, which plays every game and demo in headless
+Chrome and fails on GPU errors, panics, warnings or a hung page. Run it locally (after `scripts/build-web.sh`) for shader
+or renderer changes. The same job fails when the web engine grows past its
+gzipped size budget (`WEB_WASM_GZIP_BUDGET` in `.github/workflows/ci.yml`);
+raise the budget only on purpose, saying why in the pull request.
 
 ## Pull requests
 

@@ -67,7 +67,11 @@ pub fn run_game(scene: Option<String>, pipeline: Option<String>) -> Result<(), J
 
     let event_loop = winit::event_loop::EventLoop::new()
         .map_err(|error| JsValue::from_str(&format!("cannot start the event loop: {error}")))?;
-    event_loop.set_control_flow(winit::event_loop::ControlFlow::Poll);
+    // Wait, not Poll: the engine asks for the next frame after each one, so the
+    // browser's animation frames drive the loop. Poll would keep the page's
+    // main thread busy between frames. The GPU, which starts in the
+    // background, asks for a redraw when it's ready, which wakes the loop.
+    event_loop.set_control_flow(winit::event_loop::ControlFlow::Wait);
     event_loop.spawn_app(naive_client::engine::Engine::new(args));
     Ok(())
 }
