@@ -37,7 +37,7 @@
 
 <section class="hero">
   <div class="container">
-    <div class="hero-badge"><span class="dot"></span> Open Source Game Engine · v0.1.27</div>
+    <div class="hero-badge"><span class="dot"></span> Open Source Game Engine · v0.1.28</div>
     <h1>The Game Engine<br>Built for the <span class="ai">AI Era</span></h1>
     <p class="sub">nAIVE is an AI-Native Interactive Visual Engine. Rust + WebGPU core, YAML-driven pipelines, Lua scripting, sub-second hot-reload — designed so AI and humans can build games together.</p>
     <div class="hero-actions">
@@ -59,7 +59,7 @@
       <div class="stat"><div class="num">&lt;50<span class="unit">ms</span></div><div class="label">Script Hot-Reload</div></div>
       <div class="stat"><div class="num">&lt;200<span class="unit">ms</span></div><div class="label">Shader Rebuild</div></div>
       <div class="stat"><div class="num">50<span class="unit">K</span></div><div class="label">GPU Units at ~1,000 fps</div></div>
-      <div class="stat"><div class="num">58<span class="unit">K</span></div><div class="label">Lines of Rust</div></div>
+      <div class="stat"><div class="num">59<span class="unit">K</span></div><div class="label">Lines of Rust</div></div>
       <div class="stat"><div class="num">19<span class="unit"> built-in</span></div><div class="label">Embedded Demos</div></div>
     </div>
   </div>
@@ -98,7 +98,7 @@
       <div class="feature"><div class="icon">🎮</div><h3>19 Embedded Demos</h3><p>Run <code>naive demo</code> to browse and launch any of 19 demos across 6 categories — no downloads needed. Getting Started, Physics, Visual, Gameplay, Stress Test, Showcase.</p></div>
       <div class="feature"><div class="icon">🐜</div><h3>GPU Swarms</h3><p>50,000 units moving, separating, path-finding on flow fields and fighting in GPU compute — about 1,000 fps on an M4 Max. Driven from Lua with the <code>swarm</code> API.</p></div>
       <div class="feature"><div class="icon">🌗</div><h3>Shadows &amp; Sky Lighting</h3><p>Cascaded shadow maps, frustum culling, and an optional sky with image-based lighting — all from the YAML pipeline and scene settings.</p></div>
-      <div class="feature"><div class="icon">📦</div><h3>Standalone Games</h3><p><code>naive build</code> packages a macOS app or Linux bundle with a player built without the shader compiler; shaders are precompiled to WGSL.</p></div>
+      <div class="feature"><div class="icon">📦</div><h3>Standalone Games</h3><p><code>naive build</code> packages a macOS app or Linux bundle with a player built without the shader compiler; shaders are precompiled to WGSL. <code>naive build --target web</code> exports the game for the browser on WebGPU, which is how the games on <a href="/play/">naive.dev/play</a> run.</p></div>
       <div class="feature"><div class="icon">🛡️</div><h3>Sandboxed Lua</h3><p>Every script call runs under CPU, memory and time limits — including pattern matching and library calls — so agent-written code cannot freeze the editor.</p></div>
     </div>
   </div>
@@ -222,7 +222,7 @@
     <p class="desc">A lean, modern stack designed for speed, composability, and AI-native workflows.</p>
     <div class="card-grid">
       <div class="card"><h3>Runtime Core — Rust</h3><ul>
-        <li>WebGPU (wgpu 30) — Metal/Vulkan/DX12 backends</li>
+        <li>WebGPU (wgpu 30) — Metal/Vulkan/DX12 backends, and WebGPU in the browser</li>
         <li>Entity Component System (hecs) — data-oriented design</li>
         <li>Rapier3D physics — rigid bodies, character controllers</li>
         <li>Kira spatial audio — 3D sound, doppler, attenuation</li>
