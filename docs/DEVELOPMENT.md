@@ -184,3 +184,23 @@ xcrun stapler staple dist/<name>.app
 
 Zip the stapled app again for distribution. The release workflow runs these
 steps when the signing secrets are configured.
+
+## Homebrew tap deploy key
+
+After publishing a release, the release workflow's `homebrew` job points
+`Formula/naive.rb` in `poro/homebrew-tap` at it and pushes the change
+(`scripts/update-homebrew-tap.sh`). The workflow token cannot push to another
+repository, so the job uses a deploy key that can write to the tap and nothing
+else. Set it up once:
+
+```sh
+ssh-keygen -t ed25519 -N "" -C "nAIVE release workflow" -f tap-key
+gh repo deploy-key add tap-key.pub --repo poro/homebrew-tap --allow-write \
+  --title "nAIVE release workflow"
+gh secret set HOMEBREW_TAP_DEPLOY_KEY --repo poro/nAIVE < tap-key
+rm tap-key tap-key.pub
+```
+
+Without the `HOMEBREW_TAP_DEPLOY_KEY` secret the job only warns, and the tap
+stays on the previous release until someone runs
+`scripts/update-homebrew-tap.sh X.Y.Z <tap checkout> --push`.

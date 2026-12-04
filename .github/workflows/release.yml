@@ -324,3 +324,51 @@ jobs:
             echo "url \"${{ steps.source.outputs.web_url }}\""
             echo "sha256 \"${{ steps.source.outputs.web_sha256 }}\""
           } >> "$GITHUB_STEP_SUMMARY"
+
+  # Point the Homebrew formula in poro/homebrew-tap at the new release. It
+  # pushes with HOMEBREW_TAP_DEPLOY_KEY, the private half of a deploy key with
+  # write access on that repository (docs/DEVELOPMENT.md). Without the secret
+  # the job only warns; then run scripts/update-homebrew-tap.sh by hand. The
+  # release is already out when this runs, so a failure here leaves the tap
+  # one release behind: re-run this job once the cause is fixed.
+  homebrew:
+    name: Update the Homebrew tap
+    needs: [verify, publish]
+    if: needs.verify.outputs.release == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      VERSION: ${{ needs.verify.outputs.version }}
+      TAP_KEY: ${{ secrets.HOMEBREW_TAP_DEPLOY_KEY }}
+      NAIVE_REPO: ${{ github.repository }}
+    steps:
+      - name: No deploy key
+        if: env.TAP_KEY == ''
+        run: |
+          message="HOMEBREW_TAP_DEPLOY_KEY is not set, so Homebrew still installs the previous release. Run: scripts/update-homebrew-tap.sh ${VERSION} ../homebrew-tap --push"
+          echo "::warning::$message"
+          echo "$message" >> "$GITHUB_STEP_SUMMARY"
+
+      - uses: actions/checkout@v7
+        if: env.TAP_KEY != ''
+        with:
+          sparse-checkout: scripts/update-homebrew-tap.sh
+          sparse-checkout-cone-mode: false
+
+      - uses: actions/checkout@v7
+        if: env.TAP_KEY != ''
+        with:
+          repository: poro/homebrew-tap
+          ssh-key: ${{ secrets.HOMEBREW_TAP_DEPLOY_KEY }}
+          path: tap
+
+      - name: Update and push the formula
+        if: env.TAP_KEY != ''
+        run: |
+          git -C tap config user.name "github-actions[bot]"
+          git -C tap config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          scripts/update-homebrew-tap.sh "$VERSION" tap --push | tee "$RUNNER_TEMP/tap.log"
+          {
+            echo "### Homebrew tap"
+            tail -n 2 "$RUNNER_TEMP/tap.log"
+          } >> "$GITHUB_STEP_SUMMARY"
