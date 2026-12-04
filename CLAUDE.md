@@ -273,13 +273,19 @@ raise the budget only on purpose, saying why in the pull request.
    GitHub's own archives may lack) and `naive-web-player-X.Y.Z.tar.gz` (the
    engine for the browser, built once by the `web-player` job), publishes the
    release and prints both tarballs' `url` and `sha256` for Homebrew.
-4. Update `../homebrew-tap/Formula/naive.rb` with them; the formula builds from
-   that release asset, not from GitHub's archive. The formula must also
-   build `crates/naive-player` (`cargo install` it alongside
-   `crates/naive-runtime`) so `naive build` can bundle it, and install the
-   `web-player` resource into `share/naive/web` so `naive build --target web`
-   finds it.
-5. Run `scripts/deploy-play-site.sh` (after `scripts/build-web.sh` and a
+3. Its `homebrew` job then points `poro/homebrew-tap`'s `Formula/naive.rb` at
+   the release (`scripts/update-homebrew-tap.sh`: the source tarball's and the
+   `web-player` resource's `url`/`sha256`, from the release's `SHA256SUMS`) and
+   pushes "naive X.Y.Z". It needs the `HOMEBREW_TAP_DEPLOY_KEY` secret
+   (docs/DEVELOPMENT.md); without it the job only warns, so check the tap after
+   each release and, if it is behind, run
+   `scripts/update-homebrew-tap.sh X.Y.Z ../homebrew-tap --push`. The formula
+   builds from the release's source tarball, not GitHub's archive, builds
+   `crates/naive-player` alongside `crates/naive-runtime` so `naive build` can
+   bundle it, and installs the web player into `share/naive/web` so
+   `naive build --target web` finds it. A change to that layout must keep the
+   two `url`/`sha256` pairs the script rewrites.
+4. Run `scripts/deploy-play-site.sh` (after `scripts/build-web.sh` and a
    `cargo build -p naive-runtime --bin naive`) so the games on naive.dev/play
    run the new engine. A Cloudflare Worker serves `/play`
    (`web/play/wrangler.jsonc`); wrangler must be signed in to the account
