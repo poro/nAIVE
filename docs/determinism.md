@@ -200,5 +200,54 @@ A typical loop for a bug that shows up minutes in:
    headless: true}`: `diverged_at` shows where the new code first behaves
    differently, and a Lua test with `replay()` keeps the fix checked.
 
-`naive_input_trace` (which bindings fired and who read them, frame by
-frame) comes in the next pull request of [replay-plan.md](replay-plan.md).
+## The input trace: "I pressed jump and nothing happened"
+
+Every frame, the input state notes which keys and mouse buttons went down
+or up, which actions the bindings turned them into, which keys went down
+bound to no action, every read of an action (who asked, which query, what
+they got, and for the engine what it did with it), and whether the player
+controller could run. The engine keeps the last 10 s; a replay can keep any
+range.
+
+```sh
+naive replay recordings/bug.nrec --trace 800:830     # sentences per frame
+naive replay recordings/bug.nrec --trace 812 --json  # the full frames
+```
+
+| Tool | Does |
+|------|------|
+| `naive_input_trace` `{action: "jump"}` | The running engine's last second, only what concerns `jump` |
+| `naive_input_trace` `{from, to}` | Those frames, while the engine still keeps them |
+| `naive_input_trace` `{path, frame, action}` | Replay the recording headless and trace that frame (the recording's frame numbers) |
+
+In Lua tests, `input_trace(from, to, action)` returns the same frames.
+
+A frame reads like this:
+
+```json
+{"frame": 812,
+ "changes": [{"key": "Space", "down": true}],
+ "actions": [{"action": "jump", "from": "Space", "state": "just_pressed"}],
+ "reads": [
+   {"by": "engine.player_controller", "action": "jump", "query": "just_pressed", "result": true,
+    "outcome": "ignored: not on the ground"},
+   {"by": "script logic/menu.lua (pause_menu)", "action": "jump", "query": "just_pressed", "result": true}],
+ "cursor_captured": true, "player_controller": "ran",
+ "summary": ["Space went down: jump",
+             "jump read by engine.player_controller (true, ignored: not on the ground), script logic/menu.lua (pause_menu) (true)"]}
+```
+
+and the summary names each way a press can come to nothing:
+
+| Summary line | Meaning |
+|--------------|---------|
+| `K went down: bound to no action` | The key isn't in `input/bindings.yaml` for any action |
+| `fire: nothing asked just_pressed("fire") this frame` | The action fired but no script or engine part asked about it |
+| `player controller off: cursor not captured` / `off: not allowed here` | The engine's controller did not run: the window hasn't captured the cursor yet, or the editor's free camera has the keys |
+| `jump read by engine.player_controller (true, ignored: not on the ground)` | It ran and ignored the jump |
+| `jump read by script logic/menu.lua (pause_menu) (true)` | A script got the press; what it did with it is up to the script |
+
+nAIVE's `ui` only draws, so no part of the engine takes an input away from
+another: every reader of a frame sees the same input. The trace therefore
+lists everyone who read an action rather than one consumer; a menu that
+"eats" a key is a script that reads it, and shows up here as one.

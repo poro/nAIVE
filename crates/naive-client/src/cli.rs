@@ -71,6 +71,9 @@ pub enum Command {
         /// Print the report as JSON
         #[arg(long)]
         json: bool,
+        /// Include the input trace of these frames: FROM or FROM:TO
+        #[arg(long, value_parser = parse_frame_range)]
+        trace: Option<(u64, u64)>,
         /// Give up after this many seconds
         #[arg(long, default_value_t = 300)]
         timeout_seconds: u64,
@@ -130,4 +133,23 @@ pub enum Command {
 fn parse_test_timeout(value: &str) -> Result<u32, String> {
     let seconds = value.parse::<u32>().map_err(|error| error.to_string())?;
     naive_core::command::TestTimeoutSeconds::try_from(seconds).map(u32::from)
+}
+
+/// A frame or an inclusive range of frames: `812` or `800:830`.
+fn parse_frame_range(text: &str) -> Result<(u64, u64), String> {
+    let number = |part: &str| {
+        part.trim()
+            .parse::<u64>()
+            .map_err(|_| format!("'{part}' is not a frame number"))
+    };
+    match text.split_once(':') {
+        Some((from, to)) => {
+            let (from, to) = (number(from)?, number(to)?);
+            if from > to {
+                return Err(format!("{from} comes after {to}"));
+            }
+            Ok((from, to))
+        }
+        None => number(text).map(|frame| (frame, frame)),
+    }
 }

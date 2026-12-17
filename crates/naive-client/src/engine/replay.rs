@@ -407,6 +407,7 @@ impl ReplayJobs {
         project_root: PathBuf,
         relative: String,
         to_frame: Option<u32>,
+        trace: Option<TraceRequest>,
         timeout_seconds: u32,
         pending: PendingCommand,
     ) {
@@ -443,7 +444,7 @@ impl ReplayJobs {
                 }
                 let free = Free(running);
                 let response = std::panic::catch_unwind(|| {
-                    run_headless_replay(&project_root, &file, to_frame, timeout_seconds)
+                    run_headless_replay(&project_root, &file, to_frame, trace, timeout_seconds)
                 })
                 .unwrap_or_else(|_| CommandResponse::error("The headless replay failed"));
                 drop(free);
@@ -467,10 +468,19 @@ impl ReplayJobs {
 }
 
 /// Run `naive replay --json` on `file` and return its report.
+/// What `input_trace` with a recording asks of a headless replay: the
+/// frames to trace and, optionally, the action to show.
+pub(super) struct TraceRequest {
+    pub from: u64,
+    pub to: u64,
+    pub action: Option<String>,
+}
+
 fn run_headless_replay(
     project_root: &Path,
     file: &Path,
     to_frame: Option<u32>,
+    trace: Option<TraceRequest>,
     timeout_seconds: u32,
 ) -> CommandResponse {
     let executable = match std::env::current_exe() {
@@ -490,6 +500,11 @@ fn run_headless_replay(
         .stderr(std::process::Stdio::piped());
     if let Some(frame) = to_frame {
         command.arg("--to").arg(frame.to_string());
+    }
+    if let Some(trace) = &trace {
+        command
+            .arg("--trace")
+            .arg(format!("{}:{}", trace.from, trace.to));
     }
     let mut child = match command.spawn() {
         Ok(child) => child,
@@ -546,9 +561,19 @@ fn run_headless_replay(
             .unwrap_or("see the log");
         return CommandResponse::error(format!("naive replay failed: {reason}"));
     }
-    match serde_json::from_slice::<serde_json::Value>(&stdout) {
-        Ok(report) => CommandResponse::ok(json!({ "report": report, "headless": true })),
-        Err(error) => CommandResponse::error(format!("unreadable replay report: {error}")),
+    let mut report = match serde_json::from_slice::<naive_sim::replay::ReplayReport>(&stdout) {
+        Ok(report) => report,
+        Err(error) => return CommandResponse::error(format!("unreadable replay report: {error}")),
+    };
+    match trace {
+        None => CommandResponse::ok(json!({ "report": report, "headless": true })),
+        Some(trace) => {
+            let frames: Vec<_> = std::mem::take(&mut report.trace)
+                .iter()
+                .filter_map(|frame| naive_sim::input_trace::about(frame, trace.action.as_deref()))
+                .collect();
+            CommandResponse::ok(json!({ "frames": frames, "replay": report }))
+        }
     }
 }
 

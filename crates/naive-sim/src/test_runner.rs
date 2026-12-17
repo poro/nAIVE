@@ -234,19 +234,40 @@ impl TestRunner {
         recording: Recording,
         stop_after: Option<u64>,
     ) -> Result<ReplayReport, String> {
+        self.run_replay_traced(recording, stop_after, None)
+    }
+
+    /// [`TestRunner::run_replay`], keeping the input trace of frames
+    /// `trace.0..=trace.1` (all of them, not just the last few seconds) in
+    /// the report.
+    pub fn run_replay_traced(
+        &mut self,
+        recording: Recording,
+        stop_after: Option<u64>,
+        trace: Option<(u64, u64)>,
+    ) -> Result<ReplayReport, String> {
         self.start_replay(recording, stop_after)?;
+        self.input_state.borrow().set_trace_range(trace);
         while self.tape.borrow().is_replaying() {
             if self.execution_budget.check().is_err() {
                 let report = self
                     .tape
                     .borrow_mut()
                     .stop_replay(Some("the time limit ran out".into()));
-                return report.ok_or_else(|| "the replay was lost".into());
+                return report.ok_or_else(|| "the replay was lost".to_string());
             }
             self.step_frame();
         }
-        let report = self.tape.borrow().report().cloned();
-        report.ok_or_else(|| "the replay did not run".into())
+        let mut report = self
+            .tape
+            .borrow()
+            .report()
+            .cloned()
+            .ok_or("the replay did not run")?;
+        if let Some((from, to)) = trace {
+            report.trace = self.input_state.borrow().trace_frames(from, to, None);
+        }
+        Ok(report)
     }
 
     /// Load a scene by path (relative to project root).
@@ -856,11 +877,12 @@ pub fn replay_file(
     root: &Path,
     file: &Path,
     to: Option<u64>,
+    trace: Option<(u64, u64)>,
     wall_time: std::time::Duration,
 ) -> Result<ReplayReport, String> {
     let recording = Recording::read(file)?;
     let mut runner = TestRunner::for_replay(root, wall_time);
-    let mut report = runner.run_replay(recording, to)?;
+    let mut report = runner.run_replay_traced(recording, to, trace)?;
     report.errors = runner.take_errors();
     Ok(report)
 }
@@ -1453,6 +1475,25 @@ fn register_replay_helpers(lua: &Lua, runner: &Rc<RefCell<TestRunner>>) -> Resul
         )
         .map_err(|e| e.to_string())?;
     globals.set("replay", replay).map_err(|e| e.to_string())?;
+
+    // input_trace(from, to, action) -> frames of the input trace
+    let r = runner.clone();
+    let input_trace = lua
+        .create_function(
+            move |lua, (from, to, action): (u64, Option<u64>, Option<String>)| {
+                let runner = r.borrow();
+                let frames = runner.input_state.borrow().trace_frames(
+                    from,
+                    to.unwrap_or(from),
+                    action.as_deref(),
+                );
+                lua.to_value(&frames)
+            },
+        )
+        .map_err(|e| e.to_string())?;
+    globals
+        .set("input_trace", input_trace)
+        .map_err(|e| e.to_string())?;
     Ok(())
 }
 

@@ -45,6 +45,7 @@ AI-native game engine — create worlds with YAML, Lua, and natural language.
 | `crates/naive-client/src/scene_snapshot.rs` | Native cache lookup adapter and compatible snapshot entry point for save, undo and editor commands |
 | `crates/naive-sim/src/replay.rs` | Input recording and deterministic replay: the `.nrec` format, the `InputTape` both hosts drive from the frame schedule, per-frame state hashes and snapshots (`replay/hash.rs`), divergence reports. What is and isn't deterministic: `docs/determinism.md` |
 | `crates/naive-client/src/engine/replay.rs` | The engine's side of replay: fresh restart (`restart_fresh`), the `record` and `replay` commands, fast-forward with captures, headless replays in a `naive replay` subprocess, `naive run --record/--replay` |
+| `crates/naive-sim/src/input_trace.rs` | The input trace `InputState` keeps: per-frame key changes, actions, unbound keys, every read of an action with its reader, and summaries. The schedule opens a frame at `Input` and closes it at the end; readers call `InputState::note_read` |
 | `crates/naive-sim/src/scripting.rs` | Sandboxed Lua runtime, CPU/memory limits, shared API handles, script loading, hooks and hot reload |
 | `crates/naive-sim/src/sandbox.rs` | The Lua library both VMs share: metered string/table/utf8 functions, Rust pattern matcher (`sandbox/patterns.rs`), no finalizers or bytecode; its module docs state exactly what the CPU limit covers |
 | `crates/naive-sim/src/scripting/` | Lua API registration split by domain (`base`, `input`, `physics`, `entity`, `events`, `audio`, `lifecycle`, `mesh`, `camera`, `particles`, `ui`, `animation`); regression tests in `tests.rs` |
@@ -170,6 +171,7 @@ When the editor is running, Claude Code can use these MCP tools via `naive_mcp`:
 | `naive_undo` | Undo the last `spawn_entity`, `destroy_entity`, `modify_entity` or `run_lua` by restoring the scene snapshot taken before it (32 steps; scripts restart and spawn their entities again) |
 | `naive_record` | `action: start` restarts the current scene fresh and records every frame's time step, input, viewport and `run_lua`/`emit_event` commands; `stop` writes `recordings/*.nrec`; `status` reports progress (`docs/determinism.md`) |
 | `naive_replay` | Replay a recording from a fresh start and report the first diverging frame, what differs and which files changed. Window: fast-forward to `to_frame`, capture `capture_at` frames, pause there (`resume` continues). `headless: true`: a separate `naive replay` process |
+| `naive_input_trace` | Per frame: keys that went down/up, the actions they produced, keys bound to nothing, who read each action (`engine.player_controller`, `engine.cursor_capture`, `script <file> (<entity>)`) and what they got, and whether the player controller ran. Live: the last 10 s; with `path`: a recording's frames via a headless replay. Use it for "I pressed X and nothing happened" |
 | `naive_gpu_timings` | GPU ms per frame over the last 60 frames, per pass. On screen with vsync the GPU clocks down to just fit the refresh, so these read high |
 
 ### Procedural Meshes

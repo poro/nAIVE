@@ -6,8 +6,11 @@
 //! engine turns window events into [`InputEvent`]s at the edge, so headless
 //! runs and a server can use the same state without a window.
 
+use std::cell::RefCell;
 use std::collections::{HashMap, HashSet};
 use std::path::Path;
+
+use crate::input_trace::{Reader, TraceFrame, TraceLog, TracedRead};
 
 use glam::Vec2;
 use serde::{Deserialize, Serialize};
@@ -259,6 +262,9 @@ pub struct InputState {
     synthetic_keys_released: HashSet<Key>,
     synthetic_mouse_pressed: HashSet<MouseButton>,
     synthetic_mouse_released: HashSet<MouseButton>,
+    /// Who read what, frame by frame (`crate::input_trace`). Reads take
+    /// `&self`, so it sits in a cell.
+    trace: RefCell<TraceLog>,
 }
 
 impl InputState {
@@ -280,7 +286,63 @@ impl InputState {
             synthetic_keys_released: HashSet::new(),
             synthetic_mouse_pressed: HashSet::new(),
             synthetic_mouse_released: HashSet::new(),
+            trace: RefCell::new(TraceLog::default()),
         }
+    }
+
+    /// Note, for the input trace, that `reader` asked `query` about
+    /// `action` and got `result`; `outcome` says what it did with it.
+    pub fn note_read(
+        &self,
+        reader: Reader,
+        action: &str,
+        query: &str,
+        result: bool,
+        outcome: Option<String>,
+    ) {
+        self.trace.borrow_mut().note(
+            reader,
+            TracedRead {
+                by: String::new(),
+                action: action.to_string(),
+                query: query.to_string(),
+                result,
+                outcome,
+            },
+        );
+    }
+
+    /// Open the trace's frame for the input held now: the frame schedule's
+    /// `Input` phase calls this. `frame` is a recording's or replay's frame
+    /// index, if one runs; `control` whether the player controller may run;
+    /// `has_player` whether the scene has a player for it to move.
+    pub fn trace_open_frame(&self, frame: Option<u64>, control: bool, has_player: bool) {
+        let now = self.snapshot();
+        self.trace
+            .borrow_mut()
+            .open(frame, &now, &self.bindings, control, has_player);
+    }
+
+    /// Close the trace's frame at the end of the frame, naming script
+    /// readers by `script_label` (their entity's bits to a name).
+    pub fn trace_close_frame(&self, script_label: impl Fn(u64) -> String) {
+        self.trace.borrow_mut().close(script_label);
+    }
+
+    /// Traced frames `from..=to`, optionally only about `action`.
+    pub fn trace_frames(&self, from: u64, to: u64, action: Option<&str>) -> Vec<TraceFrame> {
+        self.trace.borrow().frames(from, to, action)
+    }
+
+    /// The first and last traced frame kept.
+    pub fn trace_span(&self) -> Option<(u64, u64)> {
+        self.trace.borrow().span()
+    }
+
+    /// Keep only traced frames `from..=to` (for a replay asked about them),
+    /// or, with `None`, the last few seconds.
+    pub fn set_trace_range(&self, range: Option<(u64, u64)>) {
+        self.trace.borrow_mut().set_range(range);
     }
 
     /// Call at the start of each frame to clear transient state.
