@@ -138,6 +138,11 @@ pub struct Engine {
     cli_recording: Option<PathBuf>,
     /// Headless replays the `replay` command runs in another process.
     replay_jobs: replay::ReplayJobs,
+    /// Scene and script changes made while a replay ran, applied after it.
+    deferred_reloads: (
+        std::collections::HashSet<PathBuf>,
+        std::collections::HashSet<PathBuf>,
+    ),
     pub script_ui: Rc<RefCell<naive_sim::presentation::UiFrame>>,
     pub script_camera_override: crate::scripting::SharedCameraOverride,
 
@@ -214,6 +219,7 @@ impl Engine {
             startup_tape: None,
             cli_recording: None,
             replay_jobs: Default::default(),
+            deferred_reloads: Default::default(),
             script_ui: Rc::new(RefCell::new(Default::default())),
             script_camera_override: Rc::new(RefCell::new(None)),
             texture_resources: None,
@@ -1272,14 +1278,20 @@ impl Engine {
             self.handle_shader_reload(&path);
         }
 
-        // A replay runs the code it started with; a recording cannot be
-        // repeated past a change to the code it ran.
-        if !scene_paths.is_empty() || !script_paths.is_empty() {
-            if self.tape.borrow().is_replaying() {
+        // A replay runs the code it started with: changes wait until it
+        // ends. A recording cannot be repeated past a change to its code.
+        if self.tape.borrow().is_replaying() {
+            if !scene_paths.is_empty() || !script_paths.is_empty() {
                 tracing::info!("Scene and script changes wait until the replay ends");
-                scene_paths.clear();
-                script_paths.clear();
-            } else if self.tape.borrow().is_recording() {
+            }
+            self.deferred_reloads.0.extend(scene_paths.drain());
+            self.deferred_reloads.1.extend(script_paths.drain());
+        } else {
+            scene_paths.extend(self.deferred_reloads.0.drain());
+            script_paths.extend(self.deferred_reloads.1.drain());
+            if (!scene_paths.is_empty() || !script_paths.is_empty())
+                && self.tape.borrow().is_recording()
+            {
                 self.note_command_for_tape(naive_sim::replay::RecordedCommand::Unreplayable {
                     command: "hot reload".into(),
                 });
@@ -1684,17 +1696,19 @@ impl Engine {
     /// or scene preflight fails (an asset, or a script that is missing or does
     /// not compile), preserving the current scene.
     pub(crate) fn replace_scene(&mut self, scene: crate::scene::SceneFile) -> bool {
-        self.replace_scene_with(scene, false)
+        self.replace_scene_with(scene, None)
     }
 
-    /// [`Engine::replace_scene`]. With `fresh_vm`, the Lua VM is new
-    /// (`Engine::restart_fresh`): its objects are numbered from the point
+    /// [`Engine::replace_scene`]. With `fresh`, everything else starts
+    /// from nothing too (`Engine::restart_fresh`), once the scene has passed
+    /// its checks: a new Lua VM, whose objects are numbered from the point
     /// the headless runner uses, just before the scene's scripts load.
     pub(crate) fn replace_scene_with(
         &mut self,
         scene: crate::scene::SceneFile,
-        fresh_vm: bool,
+        fresh: Option<replay::FreshStart>,
     ) -> bool {
+        let fresh_vm = fresh.is_some();
         let Some(gpu) = &self.gpu else {
             return false;
         };
@@ -1724,6 +1738,12 @@ impl Engine {
         if let Err(error) = preflight {
             tracing::error!("Scene replacement failed: {error}, keeping old scene");
             return false;
+        }
+        if let Some(fresh) = &fresh {
+            if let Err(error) = self.reset_for_fresh_start(fresh) {
+                tracing::error!("Fresh start failed: {error}");
+                return false;
+            }
         }
         // Empty the scene the same way the headless runner does: the Lua VM
         // and the event log carry over, per-scene state starts again. Commands

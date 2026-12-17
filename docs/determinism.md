@@ -172,11 +172,11 @@ naive run --replay recordings/bug.nrec   # watch it again, in real time
 
 | Tool | Does |
 |------|------|
-| `naive_record` `{action: "start"}` | Restart the current scene fresh (new run seed) and record from its first frame |
+| `naive_record` `{action: "start"}` | Restart the current scene fresh (new run seed) and record from its first frame; ends a replay that is still loaded |
 | `naive_record` `{action: "stop", path}` | Write the recording (default `recordings/run-<time>.nrec`) |
 | `naive_record` `{action: "status"}` | Whether recording or replaying, the frame, and the running replay's report |
 | `naive_replay` `{path, headless: true}` | Replay in a separate `naive replay` process and return its report; the window is untouched |
-| `naive_replay` `{path, to_frame, capture_at, include_ui}` | Replay in the window: fast-forward (simulation only, sound muted) to `to_frame`, write `captures/replay_<frame>.png` for each `capture_at` frame, and pause there |
+| `naive_replay` `{path, to_frame, capture_at, include_ui}` | Replay in the window: fast-forward (simulation only; sounds skipped, music held until normal play) to `to_frame`, write `captures/replay_<frame>.png` for each `capture_at` frame, and pause there |
 
 After `naive_replay` pauses at frame N, `naive_query_entity`,
 `naive_run_lua` and `naive_capture_frame` look at that exact moment, and

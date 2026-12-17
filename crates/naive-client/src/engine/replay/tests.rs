@@ -339,3 +339,61 @@ fn the_replay_command_pauses_at_the_frame_asked_for_and_resumes_the_replay() {
     let missing = engine.replay_in_window("recordings/missing.nrec", None, Vec::new(), false);
     assert_eq!(missing.status, "error");
 }
+
+#[test]
+fn a_scene_that_cannot_load_leaves_the_running_game_alone() {
+    let project = Project::new();
+    let mut engine = engine(&project, false);
+    for frame in 0..5 {
+        window_frame(&mut engine, frame);
+    }
+    std::fs::write(
+        project.0.join("logic/brain.lua"),
+        "function update(dt) this is not lua end",
+    )
+    .unwrap();
+    assert!(engine.start_recording().is_err());
+    assert!(!engine.tape.borrow().is_recording());
+    // The old VM still runs the old scripts.
+    let before: i64 = engine
+        .script_runtime
+        .as_ref()
+        .unwrap()
+        .lua
+        .globals()
+        .get::<mlua::Table>("game")
+        .unwrap()
+        .get("shots")
+        .unwrap();
+    window_frame(&mut engine, 12);
+    window_frame(&mut engine, 13);
+    let runtime = engine.script_runtime.as_ref().unwrap();
+    let game: mlua::Table = runtime.lua.globals().get("game").unwrap();
+    assert_eq!(
+        game.get::<i64>("shots").unwrap(),
+        before + 1,
+        "the old scripts still run"
+    );
+}
+
+#[test]
+fn a_replay_to_the_end_reports_its_last_frame_and_unreached_captures() {
+    let project = Project::new();
+    record(&project, 80);
+    let mut engine = engine(&project, false);
+    let response = engine.replay_in_window("recordings/window.nrec", None, vec![500], false);
+    let data = response.data.unwrap();
+    assert_eq!(data["frame"], 79);
+    assert_eq!(data["paused"], false);
+    assert_eq!(
+        data["capture_errors"][0],
+        "frame 500: the replay stopped before it"
+    );
+
+    // A replay paused partway ends when a recording starts.
+    engine.replay_in_window("recordings/window.nrec", Some(20), Vec::new(), false);
+    assert!(engine.tape.borrow().is_replaying());
+    engine.start_recording().unwrap();
+    assert!(engine.tape.borrow().is_recording());
+    assert!(!engine.paused);
+}

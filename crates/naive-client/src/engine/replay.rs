@@ -24,8 +24,15 @@ pub enum StartupTape {
     Replay(PathBuf),
 }
 
+/// The run a fresh start begins: its `math.random` seed and, for a
+/// replay, the recorded viewport size.
+pub(crate) struct FreshStart {
+    pub seed: u32,
+    pub viewport: Option<[u32; 2]>,
+}
+
 /// Where `record stop` writes when no path is given.
-fn default_recording_path() -> String {
+pub(super) fn default_recording_path() -> String {
     let now = web_time::SystemTime::now()
         .duration_since(web_time::SystemTime::UNIX_EPOCH)
         .unwrap_or_default()
@@ -35,7 +42,7 @@ fn default_recording_path() -> String {
 
 impl Engine {
     /// The running scene as a project-relative path, for recordings.
-    fn current_scene_relative(&self) -> Option<String> {
+    pub(super) fn current_scene_relative(&self) -> Option<String> {
         let scene = self.scene_path.as_ref()?;
         let root = self.project_root.canonicalize().ok()?;
         let relative = scene.strip_prefix(&root).ok()?;
@@ -65,7 +72,35 @@ impl Engine {
         if self.scene_world.is_none() || self.input_state.is_none() {
             return Err("no scene is running".into());
         }
+        // Check the scene's scripts before anything is reset: a scene that
+        // cannot load leaves the running game as it was.
+        if let Some(runtime) = &self.script_runtime {
+            crate::sim::preflight_scripts(&scene, runtime, &self.project_root)?;
+        }
+        let fresh = FreshStart { seed, viewport };
+        if self.gpu.is_some() {
+            if !self.replace_scene_with(scene, Some(fresh)) {
+                return Err(format!("{scene_rel} could not be loaded (see the log)"));
+            }
+        } else {
+            #[cfg(test)]
+            {
+                self.reset_for_fresh_start(&fresh)?;
+                self.restart_scene_without_gpu(&scene);
+            }
+            #[cfg(not(test))]
+            return Err("the renderer is not running".into());
+        }
+        self.undo_stack.clear();
+        self.scene_path = Some(scene_path);
+        Ok(())
+    }
 
+    /// Everything but the scene itself, from nothing: a new Lua VM over the
+    /// same shared handles, seeded; new events, particles, tweens, pools,
+    /// swarms, input, camera shake and UI. `replace_scene_with` calls this
+    /// once the new scene has passed its checks.
+    pub(crate) fn reset_for_fresh_start(&mut self, fresh: &FreshStart) -> Result<(), String> {
         // The old VM's listeners and registry keys go with it.
         self.lua_event_listeners.borrow_mut().clear();
         self.lua_listener_id_map.borrow_mut().clear();
@@ -73,12 +108,10 @@ impl Engine {
         let runtime = naive_sim::scripting::ScriptRuntime::new();
         self.register_script_apis(&runtime);
         runtime
-            .seed_random(seed)
+            .seed_random(fresh.seed)
             .map_err(|e| format!("seeding math.random: {e}"))?;
         self.script_runtime = Some(runtime);
 
-        // Everything else from nothing, keeping the shared handles the new
-        // VM's API was registered with.
         {
             let mut bus = self.event_bus.borrow_mut();
             *bus = crate::events::EventBus::new(1000);
@@ -95,22 +128,9 @@ impl Engine {
             let bindings = crate::input::load_bindings(&self.project_root);
             *input.borrow_mut() = crate::input::InputState::new(bindings);
         }
-        if let Some([width, height]) = viewport {
+        if let Some([width, height]) = fresh.viewport {
             *self.viewport.borrow_mut() = naive_sim::presentation::Viewport::new(width, height);
         }
-
-        if self.gpu.is_some() {
-            if !self.replace_scene_with(scene, true) {
-                return Err(format!("{scene_rel} could not be loaded (see the log)"));
-            }
-        } else {
-            #[cfg(test)]
-            self.restart_scene_without_gpu(&scene);
-            #[cfg(not(test))]
-            return Err("the renderer is not running".into());
-        }
-        self.undo_stack.clear();
-        self.scene_path = Some(scene_path);
         Ok(())
     }
 
@@ -157,9 +177,10 @@ impl Engine {
     /// Restart the current scene fresh with a new run seed and record from
     /// its first frame.
     pub(crate) fn start_recording(&mut self) -> Result<(), String> {
-        if self.tape.borrow().is_replaying() {
-            return Err("a replay is running; let it finish or start the scene again".into());
-        }
+        // A loaded replay (say, paused partway) ends here.
+        self.tape
+            .borrow_mut()
+            .stop_replay(Some("a recording started".into()));
         let scene = self
             .current_scene_relative()
             .ok_or("no scene file is running to record")?;
@@ -207,56 +228,6 @@ impl Engine {
         self.tape.borrow_mut().note_command(command);
     }
 
-    /// The `record` command.
-    pub(super) fn handle_record(
-        &mut self,
-        req: &crate::command::CommandRequest,
-    ) -> CommandResponse {
-        let action = req
-            .params
-            .get("action")
-            .and_then(|v| v.as_str())
-            .unwrap_or("");
-        match action {
-            "start" => match self.start_recording() {
-                Ok(()) => CommandResponse::ok(json!({
-                    "recording": true,
-                    "scene": self.current_scene_relative(),
-                    "seed": self.script_runtime.as_ref().map(|r| r.random_seed()),
-                })),
-                Err(error) => CommandResponse::error(error),
-            },
-            "stop" => {
-                let relative = req
-                    .params
-                    .get("path")
-                    .and_then(|v| v.as_str())
-                    .map(str::to_string)
-                    .unwrap_or_else(default_recording_path);
-                match self.stop_recording(&relative) {
-                    Ok((path, frames)) => CommandResponse::ok(json!({
-                        "path": path.display().to_string(),
-                        "frames": frames,
-                    })),
-                    Err(error) => CommandResponse::error(error),
-                }
-            }
-            "status" => {
-                let tape = self.tape.borrow();
-                CommandResponse::ok(json!({
-                    "recording": tape.is_recording(),
-                    "replaying": tape.is_replaying(),
-                    "frame": tape.frame(),
-                    "paused": self.paused,
-                    "replay": tape.report(),
-                }))
-            }
-            other => CommandResponse::error(format!(
-                "Unknown record action '{other}': use start, stop or status"
-            )),
-        }
-    }
-
     /// Start replaying `recording` in the window from a fresh start of its
     /// scene, in real time unless the caller fast-forwards.
     pub(crate) fn start_replay(&mut self, recording: Recording) -> Result<(), String> {
@@ -272,43 +243,10 @@ impl Engine {
         Ok(())
     }
 
-    /// The `replay` command in the window: fast-forward to `to_frame`
-    /// (simulation only, no rendering, sound muted), capture the frames
-    /// asked for, and pause there.
-    pub(super) fn handle_replay(&mut self, pending: PendingCommand) {
-        let response = match pending.request.validate() {
-            Ok(naive_core::command::Command::Replay {
-                path,
-                to_frame,
-                capture_at,
-                include_ui,
-                headless,
-                timeout_seconds,
-            }) => {
-                if headless == Some(true) {
-                    self.replay_jobs.start(
-                        self.project_root.clone(),
-                        path,
-                        to_frame,
-                        timeout_seconds.unwrap_or_default().get(),
-                        pending,
-                    );
-                    return;
-                }
-                self.replay_in_window(
-                    &path,
-                    to_frame,
-                    capture_at.unwrap_or_default(),
-                    include_ui.unwrap_or(false),
-                )
-            }
-            Ok(_) => CommandResponse::error("Invalid replay request"),
-            Err(error) => CommandResponse::error(error),
-        };
-        let _ = pending.responder.send(response);
-    }
-
-    fn replay_in_window(
+    /// Replay the recording at `relative` in the window: fast-forward
+    /// (simulation only, sound held back) to `to_frame`, capture the
+    /// `capture_at` frames, and pause there with the rest still to come.
+    pub(super) fn replay_in_window(
         &mut self,
         relative: &str,
         to_frame: Option<u32>,
@@ -330,10 +268,10 @@ impl Engine {
             return CommandResponse::error(error);
         }
 
-        let volume = self.audio_system.borrow().master_volume();
-        self.audio_system.borrow_mut().set_master_volume(0.0);
+        self.audio_system.borrow_mut().set_fast_forward(true);
         let mut captures = Vec::new();
         let mut capture_errors = Vec::new();
+        let mut last_run = None;
         loop {
             let frame = {
                 let tape = self.tape.borrow();
@@ -346,6 +284,7 @@ impl Engine {
             // this frame's, as the headless runner does.
             self.script_ui.borrow_mut().intents.clear();
             self.tick_simulation_running();
+            last_run = Some(frame);
             if capture_at.binary_search(&(frame as u32)).is_ok() {
                 let relative = format!("captures/replay_{frame}.png");
                 match self.capture_current_frame(&relative, include_ui) {
@@ -354,7 +293,12 @@ impl Engine {
                 }
             }
         }
-        self.audio_system.borrow_mut().set_master_volume(volume);
+        self.audio_system.borrow_mut().set_fast_forward(false);
+        for frame in capture_at {
+            if last_run.is_none_or(|last| u64::from(frame) > last) {
+                capture_errors.push(format!("frame {frame}: the replay stopped before it"));
+            }
+        }
 
         // Pause on the frame asked for, with the rest of the replay still
         // to come when the engine resumes.
@@ -364,7 +308,7 @@ impl Engine {
         self.paused = remaining;
         let tape = self.tape.borrow();
         CommandResponse::ok(json!({
-            "frame": tape.frame().saturating_sub(1),
+            "frame": last_run,
             "paused": self.paused,
             "replaying": remaining,
             "report": tape.report(),
@@ -458,7 +402,7 @@ pub struct ReplayJobs {
 }
 
 impl ReplayJobs {
-    fn start(
+    pub(super) fn start(
         &self,
         project_root: PathBuf,
         relative: String,
@@ -490,9 +434,24 @@ impl ReplayJobs {
         let spawned = std::thread::Builder::new()
             .name("naive-replay".into())
             .spawn(move || {
-                let response = run_headless_replay(&project_root, &file, to_frame, timeout_seconds);
-                running.store(false, Ordering::Release);
-                if let Some(reply) = thread_reply.lock().unwrap().take() {
+                /// Frees the slot however the thread ends.
+                struct Free(Arc<AtomicBool>);
+                impl Drop for Free {
+                    fn drop(&mut self) {
+                        self.0.store(false, Ordering::Release);
+                    }
+                }
+                let free = Free(running);
+                let response = std::panic::catch_unwind(|| {
+                    run_headless_replay(&project_root, &file, to_frame, timeout_seconds)
+                })
+                .unwrap_or_else(|_| CommandResponse::error("The headless replay failed"));
+                drop(free);
+                if let Some(reply) = thread_reply
+                    .lock()
+                    .unwrap_or_else(|e| e.into_inner())
+                    .take()
+                {
                     let _ = reply.send(response);
                 }
             });

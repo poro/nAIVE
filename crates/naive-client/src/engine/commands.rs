@@ -839,6 +839,94 @@ impl Engine {
     }
 }
 
+/// The `record` and `replay` commands (`engine/replay.rs` does the work).
+impl Engine {
+    /// The `record` command.
+    pub(super) fn handle_record(
+        &mut self,
+        req: &crate::command::CommandRequest,
+    ) -> crate::command::CommandResponse {
+        let action = req
+            .params
+            .get("action")
+            .and_then(|v| v.as_str())
+            .unwrap_or("");
+        match action {
+            "start" => match self.start_recording() {
+                Ok(()) => crate::command::CommandResponse::ok(json!({
+                    "recording": true,
+                    "scene": self.current_scene_relative(),
+                    "seed": self.script_runtime.as_ref().map(|r| r.random_seed()),
+                })),
+                Err(error) => crate::command::CommandResponse::error(error),
+            },
+            "stop" => {
+                let relative = req
+                    .params
+                    .get("path")
+                    .and_then(|v| v.as_str())
+                    .map(str::to_string)
+                    .unwrap_or_else(super::replay::default_recording_path);
+                match self.stop_recording(&relative) {
+                    Ok((path, frames)) => crate::command::CommandResponse::ok(json!({
+                        "path": path.display().to_string(),
+                        "frames": frames,
+                    })),
+                    Err(error) => crate::command::CommandResponse::error(error),
+                }
+            }
+            "status" => {
+                let tape = self.tape.borrow();
+                crate::command::CommandResponse::ok(json!({
+                    "recording": tape.is_recording(),
+                    "replaying": tape.is_replaying(),
+                    "frame": tape.frame(),
+                    "paused": self.paused,
+                    "replay": tape.report(),
+                }))
+            }
+            other => crate::command::CommandResponse::error(format!(
+                "Unknown record action '{other}': use start, stop or status"
+            )),
+        }
+    }
+
+    /// The `replay` command: in the window (`Engine::replay_in_window`) or
+    /// headless in a separate process.
+    pub(super) fn handle_replay(&mut self, pending: crate::command::PendingCommand) {
+        let response = match pending.request.validate() {
+            Ok(naive_core::command::Command::Replay {
+                path,
+                to_frame,
+                capture_at,
+                include_ui,
+                headless,
+                timeout_seconds,
+            }) => {
+                if headless == Some(true) {
+                    self.replay_jobs.start(
+                        self.project_root.clone(),
+                        path,
+                        to_frame,
+                        timeout_seconds.unwrap_or_default().get(),
+                        pending,
+                    );
+                    return;
+                }
+                self.replay_in_window(
+                    &path,
+                    to_frame,
+                    capture_at.unwrap_or_default(),
+                    include_ui.unwrap_or(false),
+                )
+            }
+            Ok(_) => crate::command::CommandResponse::error("Invalid replay request"),
+            Err(error) => crate::command::CommandResponse::error(error),
+        };
+        let _ = pending.responder.send(response);
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

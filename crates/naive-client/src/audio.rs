@@ -28,6 +28,16 @@ pub struct AudioSystem {
     listener_pos: Vec3,
     /// Master volume.
     master_volume: f32,
+    /// Set while a replay fast-forwards: sounds are skipped, and the music
+    /// the game asked for is held until normal play resumes.
+    fast_forward: Option<Option<HeldMusic>>,
+}
+
+/// Music a script started while fast-forwarding, to start when it ends.
+struct HeldMusic {
+    project_root: std::path::PathBuf,
+    path: String,
+    volume: f32,
 }
 
 impl AudioSystem {
@@ -39,6 +49,7 @@ impl AudioSystem {
             music: None,
             listener_pos: Vec3::ZERO,
             master_volume: 1.0,
+            fast_forward: None,
         }
     }
 
@@ -64,12 +75,26 @@ impl AudioSystem {
             music: None,
             listener_pos: Vec3::ZERO,
             master_volume: 1.0,
+            fast_forward: None,
         }
     }
 
     /// Update the listener position (typically the camera/player position).
     pub fn set_listener_position(&mut self, pos: Vec3) {
         self.listener_pos = pos;
+    }
+
+    /// While `on`, a replay is fast-forwarding: sound effects are skipped
+    /// and the music scripts ask for is held. Turning it off starts the
+    /// music that was playing at the end, if any.
+    pub fn set_fast_forward(&mut self, on: bool) {
+        if on {
+            self.fast_forward.get_or_insert(None);
+        } else if let Some(Some(held)) = self.fast_forward.take() {
+            if let Err(error) = self.play_music(&held.project_root, &held.path, held.volume, 0.5) {
+                tracing::warn!("Could not resume music after the replay: {error}");
+            }
+        }
     }
 
     /// Play a one-shot sound effect.
@@ -80,6 +105,9 @@ impl AudioSystem {
         path: &str,
         volume: f32,
     ) -> Result<(), String> {
+        if self.fast_forward.is_some() {
+            return Ok(());
+        }
         let manager = match &mut self.manager {
             Some(m) => m,
             None => return Ok(()), // Audio disabled
@@ -105,6 +133,18 @@ impl AudioSystem {
         volume: f32,
         fade_in_secs: f32,
     ) -> Result<(), String> {
+        if self.fast_forward.is_some() {
+            // What was playing stops, as it would; the new track waits.
+            if let Some(mut music) = self.music.take() {
+                music.stop(Tween::default());
+            }
+            self.fast_forward = Some(Some(HeldMusic {
+                project_root: project_root.to_path_buf(),
+                path: path.to_string(),
+                volume,
+            }));
+            return Ok(());
+        }
         let manager = match &mut self.manager {
             Some(m) => m,
             None => return Ok(()),
@@ -152,6 +192,9 @@ impl AudioSystem {
 
     /// Stop music.
     pub fn stop_music(&mut self, fade_out_secs: f32) {
+        if let Some(held) = &mut self.fast_forward {
+            *held = None;
+        }
         if let Some(mut music) = self.music.take() {
             music.stop(Tween {
                 duration: std::time::Duration::from_secs_f32(fade_out_secs),
@@ -161,11 +204,6 @@ impl AudioSystem {
     }
 
     /// Set master volume (0.0 to 1.0).
-    /// The volume every sound is scaled by, 0 to 1.
-    pub fn master_volume(&self) -> f32 {
-        self.master_volume
-    }
-
     pub fn set_master_volume(&mut self, volume: f32) {
         self.master_volume = volume.clamp(0.0, 1.0);
     }
@@ -249,6 +287,24 @@ mod tests {
         assert_eq!(linear_volume(0.0), Decibels::SILENCE);
         assert_eq!(linear_volume(1.0), Decibels::IDENTITY);
         assert!((linear_volume(0.5).as_amplitude() - 0.5).abs() < 0.00001);
+    }
+
+    #[test]
+    fn fast_forward_holds_the_last_music_asked_for() {
+        let mut audio = AudioSystem::silent();
+        audio.set_fast_forward(true);
+        let root = Path::new(".");
+        audio.play_sfx("hit", root, "missing.wav", 1.0).unwrap();
+        audio.play_music(root, "a.ogg", 0.5, 1.0).unwrap();
+        audio.play_music(root, "b.ogg", 0.7, 1.0).unwrap();
+        let held = audio.fast_forward.as_ref().unwrap().as_ref().unwrap();
+        assert_eq!((held.path.as_str(), held.volume), ("b.ogg", 0.7));
+        audio.stop_music(0.0);
+        assert!(audio.fast_forward.as_ref().unwrap().is_none());
+        audio.play_music(root, "c.ogg", 0.4, 1.0).unwrap();
+        // Silent: the held track "starts" without a device; nothing is held.
+        audio.set_fast_forward(false);
+        assert!(audio.fast_forward.is_none());
     }
 
     #[test]
