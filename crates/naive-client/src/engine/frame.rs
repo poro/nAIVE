@@ -29,6 +29,11 @@ impl Engine {
     fn tick_simulation_as(&mut self, mode: FrameMode) {
         let dt = self.delta_time;
         run_frame(&mut NativeFrame(self), dt, mode);
+        if mode == FrameMode::Paused {
+            if let Some(input) = &self.input_state {
+                input.borrow().trace_skip_frame();
+            }
+        }
     }
 }
 

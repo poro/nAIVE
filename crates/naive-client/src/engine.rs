@@ -2029,13 +2029,28 @@ impl Engine {
 
                 // Handle mouse click or any movement key to capture cursor
                 if !input.cursor_captured {
-                    let should_capture = input.just_pressed("attack")
-                        || input.just_pressed("move_forward")
-                        || input.just_pressed("move_backward")
-                        || input.just_pressed("move_left")
-                        || input.just_pressed("move_right")
-                        || input.just_pressed("jump")
-                        || input.just_pressed("interact");
+                    let capture = naive_sim::input_trace::Reader::Engine("cursor_capture");
+                    let mut should_capture = false;
+                    for action in [
+                        "attack",
+                        "move_forward",
+                        "move_backward",
+                        "move_left",
+                        "move_right",
+                        "jump",
+                        "interact",
+                    ] {
+                        if input.just_pressed(action) {
+                            should_capture = true;
+                            input.note_read(
+                                capture,
+                                action,
+                                "just_pressed",
+                                true,
+                                Some("captured the cursor".into()),
+                            );
+                        }
+                    }
                     if should_capture {
                         tracing::info!("Capturing cursor for FPS mode");
                         if let Some(gpu) = &self.gpu {

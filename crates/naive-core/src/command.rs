@@ -237,6 +237,14 @@ commands! {
         headless: Option<bool> => "Replay in a separate headless process instead of the window. Default false",
         timeout_seconds: Option<TestTimeoutSeconds> => "Headless only: give up after this many seconds (1-300; default 30)"
     };
+    InputTrace => "input_trace", "Show, frame by frame, which keys and mouse buttons went down or up, which actions the bindings turned them into, who read each action (the engine's player controller and cursor capture, or a script by file and entity) and what they got, and whether the player controller could run. Answers \"I pressed jump and nothing happened\": the key is unbound, nothing read the action, the player controller was off, or it ran and ignored the jump. Without path: the running engine's last 10 seconds. With path: replays that recording headless and traces the frames asked for.", {
+        frame: Option<u32> => "One frame to show",
+        from: Option<u32> => "First frame of a range",
+        to: Option<u32> => "Last frame of a range (default: from)",
+        action: Option<String> => "Only frames and reads about this action, e.g. jump",
+        path: Option<String> => "A recording (.nrec) to replay headless and trace, e.g. recordings/bug.nrec; frame numbers are the recording's",
+        timeout_seconds: Option<TestTimeoutSeconds> => "With path: give up after this many seconds (1-300; default 30)"
+    };
     RunLua => "run_lua", "Run Lua in the running engine, sandboxed with instruction and memory limits. Tables: entity (spawn, spawn_dynamic, destroy, get_position/set_position, get_rotation/set_rotation, set_scale, find_by_tag, damage, heal, set_base_color, set_emission, ...), physics (apply_impulse, apply_force, set_velocity, raycast, hitscan), events (emit, on, off), audio (play_sfx, play_music, stop_music), particles (spawn_burst), camera (shake, world_to_screen), animation, mesh, input and swarm. Use it for batch edits and anything the other tools do not cover.", {
         code: String => "Lua code to run. Its return value and print() output are returned."
     }
@@ -251,6 +259,11 @@ impl Command {
             } => timeout_seconds.unwrap_or_default().get() + 5,
             Self::Replay {
                 headless: Some(true),
+                timeout_seconds,
+                ..
+            } => timeout_seconds.unwrap_or_default().get() + 5,
+            Self::InputTrace {
+                path: Some(_),
                 timeout_seconds,
                 ..
             } => timeout_seconds.unwrap_or_default().get() + 5,

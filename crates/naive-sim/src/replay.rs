@@ -264,6 +264,9 @@ pub struct ReplayReport {
     /// Script errors and other failures during the replay.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub errors: Vec<String>,
+    /// The input trace of the frames asked for (`naive replay --trace`).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub trace: Vec<crate::input_trace::TraceFrame>,
     /// The state hash after the last replayed frame: two replays that end
     /// with the same one ended in the same world.
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -592,6 +595,15 @@ impl InputTape {
             if let Some(reason) = player.end_before_next() {
                 self.stop_replay(reason);
             }
+        }
+    }
+
+    /// The index of the frame running now, while recording or replaying.
+    pub fn current_frame(&self) -> Option<u64> {
+        match &self.mode {
+            Mode::Off => None,
+            Mode::Recording(recorder) => recorder.recording.frames.last().map(|f| f.f),
+            Mode::Replaying(player) => player.current.map(|index| index as u64),
         }
     }
 

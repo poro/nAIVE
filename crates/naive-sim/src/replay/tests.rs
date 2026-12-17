@@ -347,6 +347,10 @@ function test_record_then_replay()
     assert(get_game_value("jumps") == jumps, "the replay jumps as often")
     local partial = replay(nil, { to = 9 })
     assert(partial.frames_run == 10)
+    local frames = input_trace(0, 3, "jump")
+    assert(#frames == 2, "pressed in frame 0, released in frame 2: " .. #frames)
+    assert(frames[1].frame == 0 and frames[2].frame == 2)
+    assert(frames[1].actions[1].action == "jump")
 end
 "#,
     );

@@ -84,7 +84,23 @@ pub fn update_fps_controller(
 
         // Movement
         let move_input = input.axis_2d("move_forward", "move_backward", "move_left", "move_right");
-        let speed = if input.pressed("sprint") {
+        let controller = crate::input_trace::Reader::Engine("player_controller");
+        for action in ["move_forward", "move_backward", "move_left", "move_right"] {
+            if input.pressed(action) {
+                input.note_read(controller, action, "pressed", true, Some("moved".into()));
+            }
+        }
+        let sprint = input.pressed("sprint");
+        if sprint {
+            input.note_read(
+                controller,
+                "sprint",
+                "pressed",
+                true,
+                Some("sprinted".into()),
+            );
+        }
+        let speed = if sprint {
             cc.move_speed * cc.sprint_multiplier
         } else {
             cc.move_speed
@@ -102,11 +118,27 @@ pub fn update_fps_controller(
         // character is still within the controller's ground detection (at a
         // high frame rate the first frame lifts it a few centimetres), and
         // zeroing the velocity there cancelled the jump.
-        if cc.grounded && cc.velocity.y <= 0.0 {
+        let on_ground = cc.grounded && cc.velocity.y <= 0.0;
+        let jump = input.just_pressed("jump");
+        if on_ground {
             vel_y = 0.0;
-            if input.just_pressed("jump") {
+            if jump {
                 vel_y = cc.jump_impulse;
             }
+        }
+        if jump {
+            let outcome = if on_ground {
+                "jumped"
+            } else {
+                "ignored: not on the ground"
+            };
+            input.note_read(
+                controller,
+                "jump",
+                "just_pressed",
+                true,
+                Some(outcome.into()),
+            );
         }
         vel_y += physics_world.gravity.y * dt;
         desired.y = vel_y * dt;

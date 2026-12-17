@@ -13,6 +13,7 @@ pub mod animation;
 pub mod assets;
 pub mod components;
 pub mod input;
+pub mod input_trace;
 pub mod particles;
 pub mod physics;
 pub mod presentation;

@@ -131,6 +131,7 @@ pub fn run() {
             file,
             to,
             json,
+            trace,
             timeout_seconds,
         }) => {
             let cwd = std::env::current_dir().expect("Failed to get current directory");
@@ -141,6 +142,7 @@ pub fn run() {
                 &root,
                 std::path::Path::new(file),
                 *to,
+                *trace,
                 std::time::Duration::from_secs(*timeout_seconds),
             );
             match outcome {
@@ -148,7 +150,14 @@ pub fn run() {
                     "{}",
                     serde_json::to_string_pretty(&report).expect("reports serialize")
                 ),
-                Ok(report) => println!("{}", report.summary()),
+                Ok(report) => {
+                    println!("{}", report.summary());
+                    for frame in &report.trace {
+                        for line in &frame.summary {
+                            println!("frame {}: {line}", frame.frame);
+                        }
+                    }
+                }
                 Err(error) => {
                     eprintln!("Error: {error}");
                     std::process::exit(1);

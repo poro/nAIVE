@@ -218,6 +218,7 @@ pub fn run_frame<H: FrameHost + ?Sized>(host: &mut H, dt: f32, mode: FrameMode) 
     }
     if running {
         end_tape_frame(host);
+        close_trace(host);
     }
     dt
 }
@@ -254,22 +255,57 @@ fn apply_recorded_command(state: &FrameState<'_>, command: &RecordedCommand) {
 }
 
 /// The tape's `Input` step: record this frame's input, or replace it with
-/// the recording's. Returns whether the player controller may run.
+/// the recording's. Then open the input trace's frame for what the frame
+/// will read. Returns whether the player controller may run.
 fn tape_input<H: FrameHost + ?Sized>(host: &mut H, control: bool) -> bool {
     let Some(state) = host.frame_state() else {
         return control;
     };
     let mut tape = state.tape.borrow_mut();
-    if !tape.is_active() {
-        return control;
-    }
-    let mut size = {
-        let viewport = state.viewport.borrow();
-        [viewport.width, viewport.height]
+    let control = if tape.is_active() {
+        let mut size = {
+            let viewport = state.viewport.borrow();
+            [viewport.width, viewport.height]
+        };
+        let control = tape.input(&mut state.input.borrow_mut(), control, &mut size);
+        *state.viewport.borrow_mut() = Viewport::new(size[0], size[1]);
+        control
+    } else {
+        control
     };
-    let control = tape.input(&mut state.input.borrow_mut(), control, &mut size);
-    *state.viewport.borrow_mut() = Viewport::new(size[0], size[1]);
+    let has_player = {
+        let scene_world = state.scene_world.borrow();
+        let mut players = scene_world.world.query::<&crate::components::Player>();
+        players.iter().next().is_some()
+    };
+    state
+        .input
+        .borrow()
+        .trace_open_frame(tape.current_frame(), control, has_player);
     control
+}
+
+/// Close the input trace's frame, naming the scripts that read input.
+fn close_trace<H: FrameHost + ?Sized>(host: &mut H) {
+    let Some(state) = host.frame_state() else {
+        return;
+    };
+    let scene_world = state.scene_world.borrow();
+    let label = |bits: u64| {
+        let Some(entity) = hecs::Entity::from_bits(bits) else {
+            return format!("#{bits}");
+        };
+        let id = scene_world
+            .world
+            .get::<&crate::components::EntityId>(entity)
+            .map(|id| id.0.clone())
+            .unwrap_or_else(|_| format!("#{}", entity.id()));
+        match scene_world.world.get::<&crate::components::Script>(entity) {
+            Ok(script) => format!("{} ({id})", script.source.display()),
+            Err(_) => id,
+        }
+    };
+    state.input.borrow().trace_close_frame(label);
 }
 
 /// The tape's end of a running frame: record or check the world it left.

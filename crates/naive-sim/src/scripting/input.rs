@@ -1,6 +1,14 @@
 //! Lua input API registration.
 
 use super::{ScriptRuntime, SharedInputState};
+use crate::input_trace::Reader;
+
+/// Who is reading: the script whose hook runs now, or Lua for no entity.
+fn reader(active: &std::cell::Cell<Option<hecs::Entity>>) -> Reader {
+    active
+        .get()
+        .map_or(Reader::Lua, |entity| Reader::Script(entity.to_bits().get()))
+}
 
 impl ScriptRuntime {
     /// Register input API functions that read from the input state.
@@ -10,19 +18,32 @@ impl ScriptRuntime {
         // input.pressed(action) -> bool
         let input_table = self.lua.create_table().map_err(|e| e.to_string())?;
 
+        // Each read goes into the input trace with the script that made it.
         let input_rc = input.clone();
+        let active = self.active_entity.clone();
         let pressed_fn = self
             .lua
-            .create_function(move |_, action: String| Ok(input_rc.borrow().pressed(&action)))
+            .create_function(move |_, action: String| {
+                let input = input_rc.borrow();
+                let result = input.pressed(&action);
+                input.note_read(reader(&active), &action, "pressed", result, None);
+                Ok(result)
+            })
             .map_err(|e| e.to_string())?;
         input_table
             .set("pressed", pressed_fn)
             .map_err(|e| e.to_string())?;
 
         let input_rc = input.clone();
+        let active = self.active_entity.clone();
         let just_pressed_fn = self
             .lua
-            .create_function(move |_, action: String| Ok(input_rc.borrow().just_pressed(&action)))
+            .create_function(move |_, action: String| {
+                let input = input_rc.borrow();
+                let result = input.just_pressed(&action);
+                input.note_read(reader(&active), &action, "just_pressed", result, None);
+                Ok(result)
+            })
             .map_err(|e| e.to_string())?;
         input_table
             .set("just_pressed", just_pressed_fn)
@@ -55,9 +76,15 @@ impl ScriptRuntime {
 
         // input.any_just_pressed() -> bool
         let input_rc = input.clone();
+        let active = self.active_entity.clone();
         let any_pressed_fn = self
             .lua
-            .create_function(move |_, ()| Ok(input_rc.borrow().any_just_pressed()))
+            .create_function(move |_, ()| {
+                let input = input_rc.borrow();
+                let result = input.any_just_pressed();
+                input.note_read(reader(&active), "*", "any_just_pressed", result, None);
+                Ok(result)
+            })
             .map_err(|e| e.to_string())?;
         input_table
             .set("any_just_pressed", any_pressed_fn)

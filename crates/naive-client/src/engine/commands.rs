@@ -189,6 +189,10 @@ impl Engine {
                 self.handle_replay(pending);
                 continue;
             }
+            if kind == CommandKind::InputTrace {
+                self.handle_input_trace(pending);
+                continue;
+            }
 
             let undoable = matches!(
                 kind,
@@ -839,8 +843,80 @@ impl Engine {
     }
 }
 
-/// The `record` and `replay` commands (`engine/replay.rs` does the work).
+/// The `record`, `replay` and `input_trace` commands (`engine/replay.rs`
+/// does the work).
 impl Engine {
+    /// The `input_trace` command: the running engine's recent frames, or a
+    /// recording's frames from a headless replay.
+    pub(super) fn handle_input_trace(&mut self, pending: crate::command::PendingCommand) {
+        let response = match pending.request.validate() {
+            Ok(naive_core::command::Command::InputTrace {
+                frame,
+                from,
+                to,
+                action,
+                path,
+                timeout_seconds,
+            }) => {
+                let from = frame.or(from).map(u64::from);
+                let to = frame.or(to).map(u64::from).or(from);
+                if let Some(path) = path {
+                    let Some(from) = from else {
+                        let _ = pending
+                            .responder
+                            .send(crate::command::CommandResponse::error(
+                                "with a recording, say which frames: frame, or from and to",
+                            ));
+                        return;
+                    };
+                    let to = to.unwrap_or(from);
+                    self.replay_jobs.start(
+                        self.project_root.clone(),
+                        path,
+                        Some(to.min(u64::from(u32::MAX)) as u32),
+                        Some(super::replay::TraceRequest { from, to, action }),
+                        timeout_seconds.unwrap_or_default().get(),
+                        pending,
+                    );
+                    return;
+                }
+                self.live_input_trace(from, to, action.as_deref())
+            }
+            Ok(_) => crate::command::CommandResponse::error("Invalid input_trace request"),
+            Err(error) => crate::command::CommandResponse::error(error),
+        };
+        let _ = pending.responder.send(response);
+    }
+
+    /// The frames the running engine's input trace still holds.
+    fn live_input_trace(
+        &self,
+        from: Option<u64>,
+        to: Option<u64>,
+        action: Option<&str>,
+    ) -> crate::command::CommandResponse {
+        let Some(input) = &self.input_state else {
+            return crate::command::CommandResponse::error("No input state");
+        };
+        let input = input.borrow();
+        let Some((first, last)) = input.trace_span() else {
+            return crate::command::CommandResponse::ok(json!({ "frames": [], "kept": null }));
+        };
+        // Default: the last second.
+        let from = from.unwrap_or(last.saturating_sub(59));
+        let to = to.unwrap_or(last).max(from);
+        let mut response = json!({
+            "frames": input.trace_frames(from, to, action),
+            "kept": { "from": first, "to": last },
+        });
+        if from < first {
+            response["note"] = json!(format!(
+                "only frames {first} to {last} are kept; to see earlier ones, record the run and pass its path"
+            ));
+        }
+        crate::command::CommandResponse::ok(response)
+    }
+
     /// The `record` command.
     pub(super) fn handle_record(
         &mut self,
@@ -908,6 +984,7 @@ impl Engine {
                         self.project_root.clone(),
                         path,
                         to_frame,
+                        None,
                         timeout_seconds.unwrap_or_default().get(),
                         pending,
                     );
