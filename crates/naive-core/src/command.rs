@@ -94,6 +94,11 @@ impl Argument for Vec<String> {
         json!({"type": "array", "items": {"type":"string"}})
     }
 }
+impl Argument for Vec<u32> {
+    fn schema() -> Value {
+        json!({"type": "array", "items": {"type": "integer", "minimum": 0, "maximum": u32::MAX}})
+    }
+}
 impl<T: Argument> Argument for Option<T> {
     fn schema() -> Value {
         T::schema()
@@ -220,6 +225,18 @@ commands! {
         threshold: Option<u32> => "Largest per-channel difference (0-255) still counted as unchanged (default 8)"
     };
     Undo => "undo", "Undo the last spawn_entity, destroy_entity, modify_entity or run_lua by restoring the scene as it was before it. Scripts restart from init and spawn their entities again; Lua variables, velocities and entities scripts spawned later are not restored. Up to 32 steps; a change made while the scene held state a scene file cannot represent cannot be undone.", {};
+    Record => "record", "Record the game's input to a file so the run can be replayed exactly (docs/determinism.md). start restarts the current scene from nothing (new Lua VM, physics, events) and records every frame from there: its time step, keys, mouse, cursor, viewport, and run_lua/emit_event commands. stop writes the recording; status says whether one is running. Replay it with naive_replay.", {
+        action: String => "start, stop or status",
+        path: Option<String> => "For stop: where to write the recording, relative to the project, ending in .nrec (default recordings/<date-time>.nrec)"
+    };
+    Replay => "replay", "Replay a recording made with naive_record (or a Lua test's record()) from a fresh start of its scene, with its seed, viewport, time steps and input, and report the first frame whose world differs from the recording, what differs, and which project files changed since it was made. In the window (default): stop and pause at to_frame so query_entity, run_lua and capture_frame see that exact moment, and capture PNGs at capture_at frames; resume continues the replay. headless: true replays in a separate process instead, leaving the window alone.", {
+        path: String => "The recording, relative to the project, e.g. recordings/bug.nrec",
+        to_frame: Option<u32> => "Pause after this frame (frames count from 0). Default: the end of the recording",
+        capture_at: Option<Vec<u32>> => "Window only: frames to capture, each to captures/replay_<frame>.png",
+        include_ui: Option<bool> => "Window only: draw the HUD in the captures. Default false",
+        headless: Option<bool> => "Replay in a separate headless process instead of the window. Default false",
+        timeout_seconds: Option<TestTimeoutSeconds> => "Headless only: give up after this many seconds (1-300; default 30)"
+    };
     RunLua => "run_lua", "Run Lua in the running engine, sandboxed with instruction and memory limits. Tables: entity (spawn, spawn_dynamic, destroy, get_position/set_position, get_rotation/set_rotation, set_scale, find_by_tag, damage, heal, set_base_color, set_emission, ...), physics (apply_impulse, apply_force, set_velocity, raycast, hitscan), events (emit, on, off), audio (play_sfx, play_music, stop_music), particles (spawn_burst), camera (shake, world_to_screen), animation, mesh, input and swarm. Use it for batch edits and anything the other tools do not cover.", {
         code: String => "Lua code to run. Its return value and print() output are returned."
     }
@@ -232,6 +249,13 @@ impl Command {
             Self::RunTests {
                 timeout_seconds, ..
             } => timeout_seconds.unwrap_or_default().get() + 5,
+            Self::Replay {
+                headless: Some(true),
+                timeout_seconds,
+                ..
+            } => timeout_seconds.unwrap_or_default().get() + 5,
+            // Fast-forwarding minutes of play and capturing frames.
+            Self::Replay { .. } => 120,
             _ => 5,
         };
         std::time::Duration::from_secs(u64::from(seconds))

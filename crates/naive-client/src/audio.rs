@@ -161,6 +161,11 @@ impl AudioSystem {
     }
 
     /// Set master volume (0.0 to 1.0).
+    /// The volume every sound is scaled by, 0 to 1.
+    pub fn master_volume(&self) -> f32 {
+        self.master_volume
+    }
+
     pub fn set_master_volume(&mut self, volume: f32) {
         self.master_volume = volume.clamp(0.0, 1.0);
     }

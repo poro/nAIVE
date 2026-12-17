@@ -44,6 +44,13 @@ pub enum Command {
         /// Override the scene to load
         #[arg(long)]
         scene: Option<String>,
+        /// Record the input of this run to a file (.nrec), written when the
+        /// window closes; replay it with `naive replay` or --replay
+        #[arg(long, conflicts_with = "replay")]
+        record: Option<std::path::PathBuf>,
+        /// Replay a recording in the window from a fresh start of its scene
+        #[arg(long)]
+        replay: Option<std::path::PathBuf>,
     },
     /// Run automated Lua test scripts
     Test {

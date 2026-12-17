@@ -185,6 +185,10 @@ impl Engine {
                 self.test_jobs.start(self.project_root.clone(), pending);
                 continue;
             }
+            if kind == CommandKind::Replay {
+                self.handle_replay(pending);
+                continue;
+            }
 
             let undoable = matches!(
                 kind,
@@ -216,6 +220,7 @@ impl Engine {
                 CommandKind::CaptureFrame => self.handle_capture_frame(&pending.request),
                 CommandKind::GpuTimings => self.handle_gpu_timings(),
                 CommandKind::Benchmark => self.handle_benchmark(&pending.request),
+                CommandKind::Record => self.handle_record(&pending.request),
                 _ => {
                     let mut sw_opt = self.scene_world.as_ref().map(|rc| rc.borrow_mut());
                     let mut eb = self.event_bus.borrow_mut();
@@ -229,9 +234,63 @@ impl Engine {
                     )
                 }
             };
-            undo.commit(response.status == "ok", &mut self.undo_stack);
+            let succeeded = response.status == "ok";
+            self.note_for_tape(kind, &pending.request, succeeded, undo.may_have_changed);
+            undo.commit(succeeded, &mut self.undo_stack);
             let _ = pending.responder.send(response);
         }
+    }
+
+    /// Tell a running recording about a command that changed the world:
+    /// `run_lua` (if its code ran, even into an error) and `emit_event` are
+    /// repeated by a replay; entity edits and undo stop it.
+    pub(super) fn note_for_tape(
+        &self,
+        kind: CommandKind,
+        request: &crate::command::CommandRequest,
+        succeeded: bool,
+        lua_ran: bool,
+    ) {
+        use naive_sim::replay::RecordedCommand;
+        if !self.tape.borrow().is_recording() {
+            return;
+        }
+        let command = match kind {
+            CommandKind::RunLua if lua_ran => RecordedCommand::RunLua {
+                code: request
+                    .params
+                    .get("code")
+                    .and_then(|v| v.as_str())
+                    .unwrap_or_default()
+                    .to_string(),
+            },
+            CommandKind::EmitEvent if succeeded => RecordedCommand::EmitEvent {
+                event_type: request
+                    .params
+                    .get("event_type")
+                    .and_then(|v| v.as_str())
+                    .unwrap_or_default()
+                    .to_string(),
+                data: request
+                    .params
+                    .get("data")
+                    .and_then(|v| v.as_object())
+                    .cloned()
+                    .unwrap_or_default(),
+            },
+            CommandKind::SpawnEntity
+            | CommandKind::DestroyEntity
+            | CommandKind::ModifyEntity
+            | CommandKind::Undo
+                if succeeded =>
+            {
+                RecordedCommand::Unreplayable {
+                    command: kind.name().to_string(),
+                }
+            }
+            _ => return,
+        };
+        self.note_command_for_tape(command);
     }
 
     /// Snapshot the scene before an undoable command. A scene that cannot be
@@ -584,88 +643,28 @@ impl Engine {
             None => return CommandResponse::error("Script runtime not initialized"),
         };
 
-        let lua = &script_runtime.lua;
-
-        // Create a sandboxed environment with __index fallback to globals
-        // This gives access to all registered API tables (entity, physics, particles, etc.)
-        let result: Result<mlua::Value, mlua::Error> = (|| {
-            let env = lua.create_table()?;
-            let meta = lua.create_table()?;
-            meta.set("__index", lua.globals())?;
-            env.set_metatable(Some(meta))?;
-
-            // Capture print output
-            let output = std::sync::Arc::new(std::sync::Mutex::new(Vec::<String>::new()));
-            let output_clone = output.clone();
-            let print_fn = lua.create_function(move |_, args: mlua::MultiValue| {
-                let parts: Vec<String> = args.iter().map(|v| format!("{:?}", v)).collect();
-                let line = parts.join("\t");
-                if let Ok(mut out) = output_clone.lock() {
-                    out.push(line);
-                }
-                Ok(())
-            })?;
-            env.set("print", print_fn)?;
-
-            // Compile first: code that does not parse cannot have changed the
-            // scene, so it must not cost an undo step. Like `eval`, try it as
-            // an expression first so `1 + 2` returns 3.
-            let compile = |source: &str| {
-                lua.load(source)
-                    .set_name("run_lua")
-                    .set_environment(env.clone())
-                    .into_function()
-            };
-            let chunk = match compile(&format!("return {code}")) {
-                Ok(function) => function,
-                Err(_) => compile(code)?,
-            };
-            *may_have_changed = true;
-            // Entities this code spawns are the editor's (authored), not a
-            // script's, so snapshots keep them. Record them even on error.
-            let before = self.entity_commands.borrow().spawn_counts();
-            let value = script_runtime.run_limited(|| chunk.call::<mlua::Value>(()));
-            self.entity_commands
-                .borrow_mut()
-                .record_editor_spawns(before);
-            let value = value?;
-
-            // Format return value
-            let result_str = match &value {
-                mlua::Value::Nil => "nil".to_string(),
-                mlua::Value::Boolean(b) => b.to_string(),
-                mlua::Value::Integer(i) => i.to_string(),
-                mlua::Value::Number(n) => n.to_string(),
-                mlua::Value::String(s) => s.to_string_lossy(),
-                other => format!("{:?}", other),
-            };
-
-            let print_output = output.lock().map(|o| o.clone()).unwrap_or_default();
-
-            Ok(mlua::Value::String(
-                lua.create_string(
-                    json!({
-                        "result": result_str,
-                        "print_output": print_output,
-                    })
-                    .to_string(),
-                )?,
-            ))
-        })();
-
+        // The same code a replay of this command runs, so both make the same
+        // Lua objects. Entities this code spawns are the editor's
+        // (authored), not a script's, so snapshots keep them, even on error.
+        let before = self.entity_commands.borrow().spawn_counts();
+        let result = script_runtime.run_editor_code(code);
+        self.entity_commands
+            .borrow_mut()
+            .record_editor_spawns(before);
         match result {
-            Ok(val) => {
-                // Parse back the JSON we stuffed in
-                if let mlua::Value::String(s) = val {
-                    let s = s.to_string_lossy();
-                    let parsed: serde_json::Value =
-                        serde_json::from_str(&s).unwrap_or(json!({"result": s}));
-                    CommandResponse::ok(parsed)
-                } else {
-                    CommandResponse::ok(json!({"result": "ok"}))
-                }
+            Ok(output) => {
+                *may_have_changed = true;
+                CommandResponse::ok(json!({
+                    "result": output.result,
+                    "print_output": output.print_output,
+                }))
             }
-            Err(e) => CommandResponse::error(format!("Lua error: {}", e)),
+            Err(error) => {
+                // Code that does not compile cannot have changed the scene,
+                // so it must not cost an undo step.
+                *may_have_changed = error.ran;
+                CommandResponse::error(format!("Lua error: {}", error.message))
+            }
         }
     }
 
