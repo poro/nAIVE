@@ -237,7 +237,62 @@ pub struct ScriptRuntime {
     subscriptions: RefCell<Option<EventSubscriptions>>,
     staged_listener_removals: Rc<RefCell<Option<Vec<u64>>>>,
     next_pool_id: Rc<Cell<u64>>,
+    /// The seed `math.random` started from ([`ScriptRuntime::seed_random`]).
+    random_seed: Cell<u32>,
 }
+
+/// What [`ScriptRuntime::run_editor_code`] returned.
+#[derive(Debug, Clone, PartialEq)]
+pub struct EditorCodeOutput {
+    /// The code's value, as text.
+    pub result: String,
+    /// What it printed, one entry per `print` call.
+    pub print_output: Vec<String>,
+}
+
+/// Why [`ScriptRuntime::run_editor_code`] failed.
+#[derive(Debug, Clone, PartialEq)]
+pub struct EditorCodeError {
+    pub message: String,
+    /// Whether the code started running (and so may have changed the
+    /// world) before it failed; false when it did not compile.
+    pub ran: bool,
+}
+
+extern "C" {
+    /// nAIVE's patch to the vendored Lua (`third_party/lua-src`, `lstate.c`):
+    /// number the objects created from here on from `next`. Tables hash
+    /// table, function and userdata keys by that number, not by address.
+    fn lua_naive_setnexthid(state: *mut mlua::lua_State, next: std::os::raw::c_uint);
+}
+
+/// A seed for [`ScriptRuntime::seed_random`] that differs from run to run,
+/// from the clock. Normal play uses it; replays use the recorded seed.
+pub fn clock_seed() -> u32 {
+    let now = web_time::SystemTime::now()
+        .duration_since(web_time::SystemTime::UNIX_EPOCH)
+        .unwrap_or_default();
+    (now.as_secs() as u32).wrapping_mul(0x9E37_79B9) ^ now.subsec_nanos()
+}
+
+/// Where [`ScriptRuntime::restart_object_numbering`] restarts. Far above what
+/// registering the engine's API creates, so no number repeats.
+const SCENE_SCRIPT_FIRST_OBJECT: u32 = 1 << 24;
+
+/// Installs `math.randomseed` without arguments drawing from the run's seed
+/// (Lua's own reseeds from the clock), and returns the state it uses.
+const RANDOM_PRELUDE: &str = r#"
+local randomseed, select = math.randomseed, select
+local state = { seed = 0, reseeds = 0 }
+math.randomseed = function(...)
+    if select('#', ...) == 0 then
+        state.reseeds = state.reseeds + 1
+        return randomseed(state.seed, state.reseeds)
+    end
+    return randomseed(...)
+end
+return state, randomseed
+"#;
 
 impl ScriptRuntime {
     pub fn new() -> Self {
@@ -279,7 +334,7 @@ impl ScriptRuntime {
         install_cpu_hook(&lua, budget.clone(), HOOK_INTERVAL)
             .expect("installing the Lua CPU-limit hook on a new state");
 
-        Self {
+        let runtime = Self {
             lua,
             entity_envs: HashMap::new(),
             script_sources: HashMap::new(),
@@ -293,6 +348,121 @@ impl ScriptRuntime {
             subscriptions: RefCell::new(None),
             staged_listener_removals: Rc::new(RefCell::new(None)),
             next_pool_id: Rc::new(Cell::new(0)),
+            random_seed: Cell::new(0),
+        };
+        let random: (LuaTable, LuaFunction) = runtime
+            .lua
+            .load(RANDOM_PRELUDE)
+            .set_name("=[naive random]")
+            .call(())
+            .expect("installing math.randomseed on a new state");
+        runtime
+            .lua
+            .set_named_registry_value("naive.random_state", random.0)
+            .and_then(|()| {
+                runtime
+                    .lua
+                    .set_named_registry_value("naive.randomseed", random.1)
+            })
+            .expect("storing the random state on a new state");
+        runtime
+            .seed_random(0)
+            .expect("seeding math.random on a new state");
+        runtime
+    }
+
+    /// Seed `math.random` for this run: the same seed gives scripts the same
+    /// numbers. `math.randomseed()` without arguments reseeds from it too,
+    /// instead of from the clock. A new runtime starts from seed 0; the
+    /// engine picks a new seed per run and recordings store it.
+    pub fn seed_random(&self, seed: u32) -> LuaResult<()> {
+        let state: LuaTable = self.lua.named_registry_value("naive.random_state")?;
+        let randomseed: LuaFunction = self.lua.named_registry_value("naive.randomseed")?;
+        state.set("seed", seed)?;
+        state.set("reseeds", 0)?;
+        randomseed.call::<()>(seed)?;
+        self.random_seed.set(seed);
+        Ok(())
+    }
+
+    /// The seed `math.random` was last seeded with.
+    pub fn random_seed(&self) -> u32 {
+        self.random_seed.get()
+    }
+
+    /// Run `code` as the editor's `run_lua` command does: in a fresh
+    /// environment over the globals, with `print` captured, tried first as an
+    /// expression so `1 + 2` returns 3, under the CPU limit. The engine's
+    /// command and a replay of it both call this, so they make the same Lua
+    /// objects in the same order.
+    pub fn run_editor_code(&self, code: &str) -> Result<EditorCodeOutput, EditorCodeError> {
+        let lua = &self.lua;
+        let output = Rc::new(RefCell::new(Vec::<String>::new()));
+        let setup = || -> LuaResult<LuaTable> {
+            let env = lua.create_table()?;
+            let meta = lua.create_table()?;
+            meta.set("__index", lua.globals())?;
+            env.set_metatable(Some(meta))?;
+            let captured = output.clone();
+            let print_fn = lua.create_function(move |_, args: LuaMultiValue| {
+                let parts: Vec<String> = args.iter().map(|v| format!("{:?}", v)).collect();
+                captured.borrow_mut().push(parts.join("\t"));
+                Ok(())
+            })?;
+            env.set("print", print_fn)?;
+            Ok(env)
+        };
+        let not_run = |e: LuaError| EditorCodeError {
+            message: e.to_string(),
+            ran: false,
+        };
+        let env = setup().map_err(not_run)?;
+        let compile = |source: &str| {
+            lua.load(source)
+                .set_name("run_lua")
+                .set_environment(env.clone())
+                .into_function()
+        };
+        let chunk = match compile(&format!("return {code}")) {
+            Ok(function) => function,
+            Err(_) => compile(code).map_err(not_run)?,
+        };
+        let value = self
+            .run_limited(|| chunk.call::<LuaValue>(()))
+            .map_err(|e| EditorCodeError {
+                message: e.to_string(),
+                ran: true,
+            })?;
+        let result = match &value {
+            LuaValue::Nil => "nil".to_string(),
+            LuaValue::Boolean(b) => b.to_string(),
+            LuaValue::Integer(i) => i.to_string(),
+            LuaValue::Number(n) => n.to_string(),
+            LuaValue::String(s) => s.to_string_lossy(),
+            other => format!("{:?}", other),
+        };
+        let print_output = output.borrow().clone();
+        Ok(EditorCodeOutput {
+            result,
+            print_output,
+        })
+    }
+
+    /// Number the Lua objects created from here on from a fixed point. Call
+    /// it after registering the API and before a scene's scripts first load:
+    /// the engine and the headless runner register different host functions,
+    /// and this gives scripts the same `pairs()` order over table keys in
+    /// both, and on every run.
+    pub fn restart_object_numbering(&self) {
+        // SAFETY: the callback only stores a number in the global state; it
+        // raises no Lua error and does not unwind.
+        let result = unsafe {
+            self.lua.exec_raw::<()>((), |state| {
+                lua_naive_setnexthid(state, SCENE_SCRIPT_FIRST_OBJECT)
+            })
+        };
+        if let Err(error) = result {
+            tracing::warn!("Could not restart Lua object numbering: {error}");
         }
     }
 

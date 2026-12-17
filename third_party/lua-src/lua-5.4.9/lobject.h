@@ -285,7 +285,14 @@ typedef union {
 ** Common Header for all collectable objects (in macro form, to be
 ** included in other objects)
 */
-#define CommonHeader	struct GCObject *next; lu_byte tt; lu_byte marked
+/*
+** nAIVE patch: 'hid' numbers objects in the order they are created.
+** Tables hash collectable keys by it instead of by address (ltable.c),
+** so 'pairs' visits table, function and userdata keys in the same order
+** on every run that creates the same objects.
+*/
+#define CommonHeader	struct GCObject *next; lu_byte tt; lu_byte marked; \
+	unsigned int hid
 
 
 /* Common type for all collectable objects */

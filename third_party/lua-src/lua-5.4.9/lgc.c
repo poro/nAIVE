@@ -261,6 +261,7 @@ GCObject *luaC_newobjdt (lua_State *L, int tt, size_t sz, size_t offset) {
   GCObject *o = cast(GCObject *, p + offset);
   o->marked = luaC_white(g);
   o->tt = tt;
+  o->hid = g->nexthid++;  /* nAIVE patch: creation order, see lobject.h */
   o->next = g->allgc;
   g->allgc = o;
   return o;

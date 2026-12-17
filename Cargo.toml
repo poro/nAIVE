@@ -114,7 +114,8 @@ inherits = "release"
 codegen-units = 1
 opt-level = "s"
 
-# Builds Lua for wasm32-unknown-unknown (the browser) as well; see
-# third_party/lua-src/src/lib.rs. Native builds are unchanged.
+# nAIVE's Lua: builds for wasm32-unknown-unknown (the browser) as well, and
+# is patched to run the same way every run (fixed hash seeds, keys hashed by
+# creation order); see third_party/lua-src/README.md and docs/determinism.md.
 [patch.crates-io]
 lua-src = { path = "third_party/lua-src" }

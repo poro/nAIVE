@@ -51,6 +51,8 @@ impl FrameHost for NativeFrame<'_> {
             camera_shake: &engine.camera_shake,
             particle_system: &*engine.particle_system,
             tween_system: &mut engine.tween_system,
+            tape: &engine.tape,
+            viewport: &engine.viewport,
         })
     }
 

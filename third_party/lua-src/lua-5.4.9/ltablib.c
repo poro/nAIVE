@@ -234,6 +234,13 @@ typedef unsigned int IdxT;
 ** of a partition. (If you don't want/need this "randomness", ~0 is a
 ** good choice.)
 */
+/*
+** nAIVE patch: a fixed "random" pivot, so 'table.sort' orders equal
+** elements the same way on every run. The sandbox bills sorts by size,
+** which bounds the worst case a fixed pivot allows.
+*/
+#define l_randomizePivot()	0x9E3779B9u
+
 #if !defined(l_randomizePivot)		/* { */
 
 #include <time.h>

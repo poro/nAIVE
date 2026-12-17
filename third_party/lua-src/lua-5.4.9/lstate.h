@@ -261,7 +261,8 @@ typedef struct global_State {
   stringtable strt;  /* hash table for strings */
   TValue l_registry;
   TValue nilvalue;  /* a nil value */
-  unsigned int seed;  /* randomized seed for hashes */
+  unsigned int seed;  /* seed for hashes (fixed: see luai_makeseed) */
+  unsigned int nexthid;  /* nAIVE patch: 'hid' of the next new object */
   lu_byte currentwhite;
   lu_byte gcstate;  /* state of garbage collector */
   lu_byte gckind;  /* kind of GC running */

@@ -1,6 +1,6 @@
 # Input recording and deterministic replay: plan
 
-Status: proposed, 2026-12-16. Nothing below is built yet.
+Status: approved by Mark on 2026-12-16 with the four recommended decisions. Being built in the three pull requests listed at the end; `docs/determinism.md` documents what has landed.
 
 ## Goal
 

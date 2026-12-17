@@ -107,6 +107,36 @@ pub fn run() {
                 }
             }
         }
+        // naive replay <file> [--to N] [--json]
+        Some(naive_client::cli::Command::Replay {
+            file,
+            to,
+            json,
+            timeout_seconds,
+        }) => {
+            let cwd = std::env::current_dir().expect("Failed to get current directory");
+            let root = naive_client::project_config::find_config(&cwd)
+                .and_then(|path| path.parent().map(std::path::Path::to_path_buf))
+                .unwrap_or_else(|| std::path::PathBuf::from(&args.project));
+            let outcome = naive_client::test_runner::replay_file(
+                &root,
+                std::path::Path::new(file),
+                *to,
+                std::time::Duration::from_secs(*timeout_seconds),
+            );
+            match outcome {
+                Ok(report) if *json => println!(
+                    "{}",
+                    serde_json::to_string_pretty(&report).expect("reports serialize")
+                ),
+                Ok(report) => println!("{}", report.summary()),
+                Err(error) => {
+                    eprintln!("Error: {error}");
+                    std::process::exit(1);
+                }
+            }
+        }
+
         Some(naive_client::cli::Command::TestWorker { request, result }) => {
             if let Err(error) = naive_client::test_execution::run_worker(request, result) {
                 eprintln!("Test worker failed: {error}");

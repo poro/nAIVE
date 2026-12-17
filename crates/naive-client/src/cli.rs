@@ -53,6 +53,21 @@ pub enum Command {
         #[arg(long, default_value_t = naive_core::command::DEFAULT_TEST_TIMEOUT_SECONDS, value_parser = parse_test_timeout)]
         timeout_seconds: u32,
     },
+    /// Replay an input recording headless and report whether every frame
+    /// matched it, where it diverged, and which project files changed since
+    Replay {
+        /// The recording (.nrec), e.g. recordings/bug.nrec
+        file: String,
+        /// Stop after this frame
+        #[arg(long)]
+        to: Option<u64>,
+        /// Print the report as JSON
+        #[arg(long)]
+        json: bool,
+        /// Give up after this many seconds
+        #[arg(long, default_value_t = 300)]
+        timeout_seconds: u64,
+    },
     #[command(name = "__test-worker", hide = true)]
     TestWorker {
         #[arg(long)]

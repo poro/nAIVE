@@ -23,6 +23,7 @@ use crate::components::Transform;
 use crate::events::EventBus;
 use crate::input::{InputState, InputTrigger};
 use crate::physics::PhysicsWorld;
+use crate::replay::{Header, InputTape, Recording, ReplayReport, SharedTape};
 use crate::scripting::ScriptRuntime;
 use crate::sim::frame::{FrameHost, FrameMode, FrameState};
 use crate::swarm::CpuSwarms;
@@ -73,6 +74,14 @@ pub struct TestRunner {
     errors: RefCell<Vec<String>>,
     execution_budget: Rc<TestBudget>,
     ui_presented: bool,
+    /// Records or replays input (`crate::replay`).
+    pub tape: SharedTape,
+    /// The `math.random` seed a fresh scene load starts its Lua VM with.
+    pub random_seed: u32,
+    /// The project-relative scene loaded last, by a test or a script.
+    current_scene: Option<String>,
+    /// What the Lua `stop_recording` helper returned last, for `replay()`.
+    last_recording: Option<Recording>,
 }
 
 impl TestRunner {
@@ -110,7 +119,134 @@ impl TestRunner {
             errors: RefCell::new(Vec::new()),
             execution_budget: TestBudget::new(limits),
             ui_presented: false,
+            tape: Rc::new(RefCell::new(InputTape::default())),
+            random_seed: 0,
+            current_scene: None,
+            last_recording: None,
         }
+    }
+
+    /// A runner for replaying a recording: no instruction budget beyond the
+    /// game's own limits, and `wall_time` to finish in.
+    pub fn for_replay(project_root: &Path, wall_time: std::time::Duration) -> Self {
+        Self::with_limits(
+            project_root,
+            TestLimits {
+                wall_time,
+                ..TestLimits::default()
+            },
+        )
+    }
+
+    /// The project-relative scene loaded last, by a test or a script.
+    pub fn current_scene(&self) -> Option<&str> {
+        self.current_scene.as_deref()
+    }
+
+    /// Start `scene` from nothing, as `naive run` does: every system new
+    /// (Lua VM, physics, events, particles, tweens, pools, swarms, input,
+    /// camera shake, UI), `math.random` seeded with `seed`, scripts seeing a
+    /// `viewport` of that size. Recordings start and replays begin here.
+    /// The test's own budget and failures carry over.
+    pub fn restart(&mut self, scene: &str, seed: u32, viewport: [u32; 2]) -> Result<(), String> {
+        /// Give `ours` the contents of `fresh`, keeping the handle: the test
+        /// VM's `swarm` table and other closures hold clones of it.
+        fn reset<T>(ours: &Rc<RefCell<T>>, fresh: &Rc<RefCell<T>>) {
+            std::mem::swap(&mut *ours.borrow_mut(), &mut *fresh.borrow_mut());
+        }
+        let fresh = Self::with_limits(&self.project_root, TestLimits::default());
+        reset(&self.scene_world, &fresh.scene_world);
+        reset(&self.input_state, &fresh.input_state);
+        reset(&self.physics_world, &fresh.physics_world);
+        reset(&self.event_bus, &fresh.event_bus);
+        reset(&self.viewport, &fresh.viewport);
+        reset(&self.ui_frame, &fresh.ui_frame);
+        reset(&self.particle_system, &fresh.particle_system);
+        reset(&self.camera_shake, &fresh.camera_shake);
+        reset(&self.lua_event_listeners, &fresh.lua_event_listeners);
+        reset(&self.next_lua_listener_id, &fresh.next_lua_listener_id);
+        reset(&self.lua_listener_id_map, &fresh.lua_listener_id_map);
+        reset(&self.entity_commands, &fresh.entity_commands);
+        reset(&self.pool_manager, &fresh.pool_manager);
+        reset(&self.swarm_bus, &fresh.swarm_bus);
+        // The asset catalog is a cache of decoded files, not game state.
+        self.tween_system = fresh.tween_system;
+        self.cpu_swarms = fresh.cpu_swarms;
+        self.delta_time = fresh.delta_time;
+        self.total_time = 0.0;
+        self.frame_count = 0;
+        self.ui_presented = false;
+        self.random_seed = seed;
+        *self.viewport.borrow_mut() = crate::presentation::Viewport::new(viewport[0], viewport[1]);
+        // A new Lua VM, built on the handles above.
+        self.load_scene(scene)
+    }
+
+    /// Restart the current scene fresh and record from its first frame.
+    pub fn start_recording(&mut self) -> Result<(), String> {
+        let scene = self
+            .current_scene
+            .clone()
+            .ok_or("load a scene before recording")?;
+        let viewport = *self.viewport.borrow();
+        let size = [viewport.width, viewport.height];
+        self.tape.borrow_mut().stop_recording();
+        self.tape.borrow_mut().stop_replay(None);
+        self.restart(&scene, self.random_seed, size)?;
+        let header = Header::new(
+            "headless",
+            &scene,
+            self.random_seed,
+            size,
+            true,
+            &self.project_root,
+        );
+        self.tape.borrow_mut().start_recording(header);
+        Ok(())
+    }
+
+    /// Stop recording and return the recording, if one was running.
+    pub fn stop_recording(&mut self) -> Option<Recording> {
+        self.tape.borrow_mut().stop_recording()
+    }
+
+    /// Start `recording`'s scene fresh, with its seed and viewport, and
+    /// replay it from the next frame; with `stop_after`, only up to that
+    /// frame.
+    pub fn start_replay(
+        &mut self,
+        recording: Recording,
+        stop_after: Option<u64>,
+    ) -> Result<(), String> {
+        self.tape.borrow_mut().stop_recording();
+        let header = &recording.header;
+        self.restart(&header.scene, header.seed, header.viewport)?;
+        self.tape
+            .borrow_mut()
+            .start_replay(recording, stop_after, &self.project_root);
+        Ok(())
+    }
+
+    /// Replay `recording` to its end (or `stop_after`) and report what
+    /// happened. The runner is left at the last replayed frame.
+    pub fn run_replay(
+        &mut self,
+        recording: Recording,
+        stop_after: Option<u64>,
+    ) -> Result<ReplayReport, String> {
+        self.start_replay(recording, stop_after)?;
+        while self.tape.borrow().is_replaying() {
+            if self.execution_budget.check().is_err() {
+                let report = self
+                    .tape
+                    .borrow_mut()
+                    .stop_replay(Some("the time limit ran out".into()));
+                return report.ok_or_else(|| "the replay was lost".into());
+            }
+            self.step_frame();
+        }
+        let report = self.tape.borrow().report().cloned();
+        report.ok_or_else(|| "the replay did not run".into())
     }
 
     /// Load a scene by path (relative to project root).
@@ -153,6 +289,10 @@ impl TestRunner {
 
         // Initialize scripting
         self.script_runtime = ScriptRuntime::new();
+        self.script_runtime
+            .seed_random(self.random_seed)
+            .map_err(|e| format!("Seeding math.random: {e}"))?;
+        self.current_scene = Some(scene_rel.to_string());
         if let Err(e) = self.script_runtime.register_api() {
             return Err(format!("Failed to register script API: {}", e));
         }
@@ -225,6 +365,11 @@ impl TestRunner {
         // Load event schema
         self.event_bus.borrow_mut().load_schema(&self.project_root);
 
+        // As the engine does once its API is registered: scripts number their
+        // Lua objects from the same point in both, which fixes `pairs()`
+        // order over table keys.
+        self.script_runtime.restart_object_numbering();
+
         // A script that fails in its top level or `init` is detached and its
         // failure recorded; the scene itself is live, as in the engine. The
         // recorded failures, not the returned copy, are the load's error.
@@ -263,7 +408,8 @@ impl TestRunner {
         if self.ui_presented {
             self.ui_frame.borrow_mut().intents.clear();
         }
-        crate::sim::frame::run_frame(&mut HeadlessFrame(self), dt, FrameMode::Running);
+        // A replay runs the frame with the recorded time step.
+        let dt = crate::sim::frame::run_frame(&mut HeadlessFrame(self), dt, FrameMode::Running);
         self.ui_presented = true;
         self.total_time += dt;
         self.frame_count += 1;
@@ -288,6 +434,7 @@ impl TestRunner {
         crate::sim::preflight_scripts(&scene, &self.script_runtime, &self.project_root)?;
         self.tear_down_scene(glam::Vec3::from(scene.settings.gravity));
         self.build_scene(scene)?;
+        self.current_scene = Some(scene_rel.to_string());
         // Failures in a script's top level or `init` are recorded, which fails
         // the test; the new scene stays live with that script detached.
         let _ = crate::sim::initialize_pending_scripts(
@@ -648,6 +795,8 @@ impl FrameHost for HeadlessFrame<'_> {
             camera_shake: &runner.camera_shake,
             particle_system: &*runner.particle_system,
             tween_system: &mut runner.tween_system,
+            tape: &runner.tape,
+            viewport: &runner.viewport,
         })
     }
 
@@ -699,6 +848,21 @@ impl FrameHost for HeadlessFrame<'_> {
             dt,
         );
     }
+}
+
+/// Replay the recording at `file` headless in the project at `root`, up to
+/// frame `to` if given, within `wall_time`. `naive replay` runs this.
+pub fn replay_file(
+    root: &Path,
+    file: &Path,
+    to: Option<u64>,
+    wall_time: std::time::Duration,
+) -> Result<ReplayReport, String> {
+    let recording = Recording::read(file)?;
+    let mut runner = TestRunner::for_replay(root, wall_time);
+    let mut report = runner.run_replay(recording, to)?;
+    report.errors = runner.take_errors();
+    Ok(report)
 }
 
 // ---------------------------------------------------------------------------
@@ -1080,6 +1244,8 @@ fn register_test_api(lua: &Lua, runner: Rc<RefCell<TestRunner>>) -> Result<(), S
         .set("input", input_table)
         .map_err(|e| e.to_string())?;
 
+    register_replay_helpers(lua, &runner)?;
+
     // wait_frames(n) — advance N frames
     let r = runner.clone();
     let wait_frames = lua
@@ -1218,6 +1384,75 @@ fn register_test_api(lua: &Lua, runner: Rc<RefCell<TestRunner>>) -> Result<(), S
         .set("get_game_value", get_game_value)
         .map_err(|e| e.to_string())?;
 
+    Ok(())
+}
+
+/// `record()`, `stop_recording(path)` and `replay(path, {to = n})`: record a
+/// test's own input from a fresh start of the current scene, and replay a
+/// recording (`crate::replay`), leaving the runner at its last frame.
+fn register_replay_helpers(lua: &Lua, runner: &Rc<RefCell<TestRunner>>) -> Result<(), String> {
+    let globals = lua.globals();
+    let r = runner.clone();
+    let record = lua
+        .create_function(move |_, ()| {
+            r.borrow_mut()
+                .start_recording()
+                .map_err(|e| LuaError::runtime(format!("record: {e}")))
+        })
+        .map_err(|e| e.to_string())?;
+    globals.set("record", record).map_err(|e| e.to_string())?;
+
+    let r = runner.clone();
+    let stop_recording = lua
+        .create_function(move |_, path: Option<String>| {
+            let mut runner = r.borrow_mut();
+            let recording = runner
+                .stop_recording()
+                .ok_or_else(|| LuaError::runtime("stop_recording: not recording"))?;
+            let frames = recording.frames.len();
+            if let Some(path) = path {
+                crate::project_path::resolve_with_extension(&runner.project_root, &path, "nrec")
+                    .and_then(|file| recording.write(&file))
+                    .map_err(|e| LuaError::runtime(format!("stop_recording('{path}'): {e}")))?;
+            }
+            runner.last_recording = Some(recording);
+            Ok(frames)
+        })
+        .map_err(|e| e.to_string())?;
+    globals
+        .set("stop_recording", stop_recording)
+        .map_err(|e| e.to_string())?;
+
+    let r = runner.clone();
+    let replay = lua
+        .create_function(
+            move |lua, (path, options): (Option<String>, Option<LuaTable>)| {
+                let to: Option<u64> = match &options {
+                    Some(options) => options.get("to")?,
+                    None => None,
+                };
+                let mut runner = r.borrow_mut();
+                let recording = match &path {
+                    Some(path) => crate::project_path::resolve_with_extension(
+                        &runner.project_root,
+                        path,
+                        "nrec",
+                    )
+                    .and_then(|file| Recording::read(&file)),
+                    None => runner
+                        .last_recording
+                        .clone()
+                        .ok_or_else(|| "no path given and nothing recorded yet".to_string()),
+                }
+                .map_err(|e| LuaError::runtime(format!("replay: {e}")))?;
+                let report = runner
+                    .run_replay(recording, to)
+                    .map_err(|e| LuaError::runtime(format!("replay: {e}")))?;
+                lua.to_value(&report)
+            },
+        )
+        .map_err(|e| e.to_string())?;
+    globals.set("replay", replay).map_err(|e| e.to_string())?;
     Ok(())
 }
 
