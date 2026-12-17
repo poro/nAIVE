@@ -407,3 +407,50 @@ fn restarting_keeps_the_handles_test_closures_hold() {
     assert_eq!(runner.viewport.borrow().width, 640);
     assert!(scene_world.borrow().entity_registry.contains_key("ball"));
 }
+
+/// Events a host logs before the first frame (the headless runner's
+/// `lifecycle.scene_loaded` marker, which the engine doesn't log) are not
+/// part of frame 0, so a run recorded in one host replays in the other.
+#[test]
+fn events_logged_before_the_first_frame_do_not_count() {
+    let project = Project::new();
+    let recording = record(&project, 60);
+    let mut runner = TestRunner::new(&project.0);
+    runner.start_replay(recording, None).unwrap();
+    runner
+        .event_bus
+        .borrow_mut()
+        .record("host.only_marker", std::collections::HashMap::new());
+    while runner.tape.borrow().is_replaying() {
+        runner.step_frame();
+    }
+    let report = runner.tape.borrow().report().cloned().unwrap();
+    assert_eq!(report.frames_run, 60);
+    assert_eq!(report.diverged_at, None, "{}", report.summary());
+}
+
+/// A replay with nothing to run, or whose input stops making sense, ends
+/// before running a frame on live input.
+#[test]
+fn empty_and_unreadable_recordings_run_no_live_frames() {
+    let project = Project::new();
+    let mut recording = record(&project, 40);
+
+    let empty = Recording {
+        header: recording.header.clone(),
+        frames: Vec::new(),
+    };
+    let mut runner = TestRunner::new(&project.0);
+    let report = runner.run_replay(empty, None).unwrap();
+    assert_eq!((report.frames_run, runner.frame_count), (0, 0));
+
+    recording.frames[25].down = vec!["Hyper".into()];
+    let mut runner = TestRunner::new(&project.0);
+    let report = runner.run_replay(recording, None).unwrap();
+    assert_eq!((report.frames_run, runner.frame_count), (25, 25));
+    assert!(
+        report.stopped.as_deref().unwrap().contains("unknown key"),
+        "{}",
+        report.summary()
+    );
+}

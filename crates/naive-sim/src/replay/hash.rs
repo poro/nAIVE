@@ -417,6 +417,8 @@ pub fn project_fingerprint(root: &Path) -> BTreeMap<String, String> {
 #[cfg(not(target_arch = "wasm32"))]
 const FINGERPRINT_FILES: usize = 4_000;
 
+/// Files are read through `naive_core::files`; only the listing uses
+/// `std::fs`, which `files` has no call for (and the browser can't do).
 #[cfg(not(target_arch = "wasm32"))]
 fn fingerprint_dir(root: &Path, dir: &Path, files: &mut BTreeMap<String, String>, depth: u32) {
     let Ok(entries) = std::fs::read_dir(dir) else {
@@ -448,7 +450,8 @@ fn fingerprint_dir(root: &Path, dir: &Path, files: &mut BTreeMap<String, String>
                 Some("lua" | "yaml" | "yml")
             )
         {
-            if let (Ok(bytes), Ok(relative)) = (std::fs::read(&path), path.strip_prefix(root)) {
+            let bytes = naive_core::files::read(&path);
+            if let (Ok(bytes), Ok(relative)) = (bytes, path.strip_prefix(root)) {
                 let mut h = Fnv::new();
                 h.bytes(&bytes);
                 let relative = relative

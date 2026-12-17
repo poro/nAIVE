@@ -399,6 +399,18 @@ fn decode_input(record: &FrameRecord, previous: &InputSnapshot) -> Result<InputS
     })
 }
 
+/// The first frame whose input does not decode, and why.
+fn first_unreadable_frame(frames: &[FrameRecord]) -> Option<(u64, String)> {
+    let mut previous = InputSnapshot::default();
+    for frame in frames {
+        match decode_input(frame, &previous) {
+            Ok(snapshot) => previous = snapshot,
+            Err(error) => return Some((frame.f, format!("frame {}: {error}", frame.f))),
+        }
+    }
+    None
+}
+
 /// What a host needs at the start of a frame the tape drives.
 pub struct FrameStart {
     /// The time step to run the frame with.
@@ -423,7 +435,9 @@ struct Recorder {
     viewport: [u32; 2],
     /// Commands applied since the last frame, for the next frame record.
     commands: Vec<RecordedCommand>,
-    events_seen: u64,
+    /// Events logged before the frame running now; set as the first frame
+    /// begins, so nothing logged before the run counts.
+    events_seen: Option<u64>,
 }
 
 /// Replays a recording.
@@ -438,7 +452,11 @@ struct Player {
     /// Stop after this frame.
     stop_after: Option<u64>,
     report: ReplayReport,
-    events_seen: u64,
+    /// As [`Recorder::events_seen`].
+    events_seen: Option<u64>,
+    /// The first frame whose input cannot be read, and why: the replay ends
+    /// before it rather than run it on live input.
+    unreadable: Option<(u64, String)>,
     /// Whether the divergence report already names what differs.
     detailed: bool,
 }
@@ -453,6 +471,11 @@ impl Player {
         };
         if self.stop_after.is_some_and(|last| next.f > last) {
             return Some(None);
+        }
+        if let Some((frame, why)) = &self.unreadable {
+            if next.f == *frame {
+                return Some(Some(why.clone()));
+            }
         }
         next.commands.iter().find_map(|command| match command {
             RecordedCommand::Unreplayable { command } => Some(Some(format!(
@@ -507,7 +530,7 @@ impl InputTape {
             control,
             viewport,
             commands: Vec::new(),
-            events_seen: 0,
+            events_seen: None,
         }));
     }
 
@@ -549,6 +572,7 @@ impl InputTape {
             ..ReplayReport::default()
         };
         self.last_report = None;
+        let unreadable = first_unreadable_frame(&recording.frames);
         self.mode = Mode::Replaying(Box::new(Player {
             viewport: recording.header.viewport,
             control: recording.header.player_control,
@@ -558,9 +582,17 @@ impl InputTape {
             current: None,
             stop_after,
             report,
-            events_seen: 0,
+            events_seen: None,
+            unreadable,
             detailed: false,
         }));
+        // A recording with nothing to replay ends at once, before the host
+        // runs a frame on live input.
+        if let Mode::Replaying(player) = &self.mode {
+            if let Some(reason) = player.end_before_next() {
+                self.stop_replay(reason);
+            }
+        }
     }
 
     /// Whether the tape is recording or replaying.
@@ -622,10 +654,12 @@ impl InputTape {
     /// Recording keeps the host's time step; a replay supplies the recorded
     /// one and the editor commands to apply first. A replay that has run
     /// out of frames, or reached a command it cannot replay, ends here and
-    /// the host's own time step is used.
-    pub fn begin_frame(&mut self, host_dt: f32) -> FrameStart {
+    /// the host's own time step is used. `events_logged` is the host's
+    /// [`crate::events::EventBus::logged_count`] now.
+    pub fn begin_frame(&mut self, host_dt: f32, events_logged: u64) -> FrameStart {
         let Mode::Replaying(player) = &mut self.mode else {
             if let Mode::Recording(recorder) = &mut self.mode {
+                recorder.events_seen.get_or_insert(events_logged);
                 recorder.recording.frames.push(FrameRecord {
                     f: recorder.recording.frames.len() as u64,
                     dt: host_dt,
@@ -645,6 +679,7 @@ impl InputTape {
                 commands: Vec::new(),
             };
         }
+        player.events_seen.get_or_insert(events_logged);
         let record = &player.recording.frames[player.next];
         player.current = Some(player.next);
         player.next += 1;
@@ -721,9 +756,10 @@ impl InputTape {
                     return;
                 };
                 if let Some(state) = state {
-                    let events = state.event_bus.logged_since(recorder.events_seen);
+                    let seen = recorder.events_seen.unwrap_or_default();
+                    let events = state.event_bus.logged_since(seen);
                     record.h = Some(hash_state(&state, events).to_string());
-                    recorder.events_seen = state.event_bus.logged_count();
+                    recorder.events_seen = Some(state.event_bus.logged_count());
                     if record.f % SNAPSHOT_EVERY == 0 {
                         record.snapshot = Some(snapshot_state(&state));
                     }
@@ -737,9 +773,10 @@ impl InputTape {
                 let Some(state) = state else {
                     return;
                 };
-                let events = state.event_bus.logged_since(player.events_seen);
+                let seen = player.events_seen.unwrap_or_default();
+                let events = state.event_bus.logged_since(seen);
                 let hash = hash_state(&state, events);
-                player.events_seen = state.event_bus.logged_count();
+                player.events_seen = Some(state.event_bus.logged_count());
                 player.report.final_state = Some(hash.to_string());
                 let record = &player.recording.frames[index];
                 if player.report.diverged_at.is_none() {

@@ -228,7 +228,8 @@ fn begin_tape_frame<H: FrameHost + ?Sized>(host: &mut H, dt: f32) -> f32 {
     let Some(state) = host.frame_state() else {
         return dt;
     };
-    let start = state.tape.borrow_mut().begin_frame(dt);
+    let logged = state.event_bus.borrow().logged_count();
+    let start = state.tape.borrow_mut().begin_frame(dt, logged);
     for command in &start.commands {
         apply_recorded_command(&state, command);
     }

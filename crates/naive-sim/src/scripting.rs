@@ -351,10 +351,13 @@ impl ScriptRuntime {
             random_seed: Cell::new(0),
         };
         let random: (LuaTable, LuaFunction) = runtime
-            .lua
-            .load(RANDOM_PRELUDE)
-            .set_name("=[naive random]")
-            .call(())
+            .run_limited(|| {
+                runtime
+                    .lua
+                    .load(RANDOM_PRELUDE)
+                    .set_name("=[naive random]")
+                    .call(())
+            })
             .expect("installing math.randomseed on a new state");
         runtime
             .lua
@@ -380,7 +383,7 @@ impl ScriptRuntime {
         let randomseed: LuaFunction = self.lua.named_registry_value("naive.randomseed")?;
         state.set("seed", seed)?;
         state.set("reseeds", 0)?;
-        randomseed.call::<()>(seed)?;
+        self.run_limited(|| randomseed.call::<()>(seed))?;
         self.random_seed.set(seed);
         Ok(())
     }

@@ -7,15 +7,21 @@ use naive_client::cli::CliArgs;
 
 /// Parse the command line and run the requested subcommand.
 pub fn run() {
-    tracing_subscriber::fmt()
-        .with_env_filter(
-            tracing_subscriber::EnvFilter::try_from_default_env()
-                .unwrap_or_else(|_| tracing_subscriber::EnvFilter::new("info")),
-        )
-        .init();
-
     let matches = CliArgs::command().get_matches();
     let args = CliArgs::from_arg_matches(&matches).unwrap_or_else(|e| e.exit());
+    let logs = tracing_subscriber::fmt().with_env_filter(
+        tracing_subscriber::EnvFilter::try_from_default_env()
+            .unwrap_or_else(|_| tracing_subscriber::EnvFilter::new("info")),
+    );
+    // `naive replay` prints its report on stdout, for tools to parse.
+    if matches!(
+        args.command,
+        Some(naive_client::cli::Command::Replay { .. })
+    ) {
+        logs.with_writer(std::io::stderr).init();
+    } else {
+        logs.init();
+    }
     let given = |id: &str| matches.value_source(id) == Some(ValueSource::CommandLine);
     tracing::info!("nAIVE runtime v{}", env!("CARGO_PKG_VERSION"));
 

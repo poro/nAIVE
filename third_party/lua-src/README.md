@@ -34,4 +34,7 @@ source.
     instead of the time and an address (the engine reseeds it per run).
   - `ltablib.c`: a fixed pivot for `table.sort` instead of one from the
     clock.
+  - `lstring.c`: `luaS_new` skips the string cache keyed by C string
+    addresses, whose hits and misses (and so how many objects a run makes)
+    depended on where the host allocated its strings.
 
