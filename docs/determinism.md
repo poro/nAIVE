@@ -162,6 +162,43 @@ so `get_game_value` and `get_position` read that moment. Every game in
 
 ### In the engine and over MCP
 
-Recording and replaying in the window, the `naive_record`, `naive_replay`
-and `naive_input_trace` tools, and `naive run --record/--replay` come in
-the next pull requests of [replay-plan.md](replay-plan.md).
+Record while playing, or while an agent drives the game over the command
+socket:
+
+```sh
+naive run --record recordings/bug.nrec   # written when the window closes
+naive run --replay recordings/bug.nrec   # watch it again, in real time
+```
+
+| Tool | Does |
+|------|------|
+| `naive_record` `{action: "start"}` | Restart the current scene fresh (new run seed) and record from its first frame; ends a replay that is still loaded |
+| `naive_record` `{action: "stop", path}` | Write the recording (default `recordings/run-<time>.nrec`) |
+| `naive_record` `{action: "status"}` | Whether recording or replaying, the frame, and the running replay's report |
+| `naive_replay` `{path, headless: true}` | Replay in a separate `naive replay` process and return its report; the window is untouched |
+| `naive_replay` `{path, to_frame, capture_at, include_ui}` | Replay in the window: fast-forward (simulation only; sounds skipped, music held until normal play) to `to_frame`, write `captures/replay_<frame>.png` for each `capture_at` frame, and pause there |
+
+After `naive_replay` pauses at frame N, `naive_query_entity`,
+`naive_run_lua` and `naive_capture_frame` look at that exact moment, and
+`naive_runtime_control {action: "resume"}` continues the replay in real
+time. While a replay runs, the window's own input is ignored and scene and
+script edits on disk wait until it ends.
+
+During a recording, `naive_run_lua` and `naive_emit_event` are recorded and
+replayed. `naive_inject_input` needs no special handling: what it injects
+is input like any other. `naive_spawn_entity`, `naive_modify_entity`,
+`naive_destroy_entity`, `naive_undo` and hot reloads of scenes or scripts
+are marked in the recording, and a replay stops before them.
+
+A typical loop for a bug that shows up minutes in:
+
+1. `naive_record {action: "start"}`, play (or drive the game) until the
+   bug happens, `naive_record {action: "stop", path: "recordings/bug.nrec"}`.
+2. `naive_replay {path: "recordings/bug.nrec", to_frame: N, capture_at: [N]}`
+   to look at the moment it goes wrong.
+3. Change the code, then `naive_replay {path: "recordings/bug.nrec",
+   headless: true}`: `diverged_at` shows where the new code first behaves
+   differently, and a Lua test with `replay()` keeps the fix checked.
+
+`naive_input_trace` (which bindings fired and who read them, frame by
+frame) comes in the next pull request of [replay-plan.md](replay-plan.md).

@@ -44,9 +44,22 @@ pub fn run() {
         }
 
         // naive run [--scene X]
-        Some(naive_client::cli::Command::Run { scene }) => {
+        Some(naive_client::cli::Command::Run {
+            scene,
+            record,
+            replay,
+        }) => {
             let hud = args.hud;
             let cwd = std::env::current_dir().expect("Failed to get current directory");
+            let startup = match (record, replay) {
+                (Some(path), _) => Some(naive_client::engine::replay::StartupTape::Record(
+                    cwd.join(path),
+                )),
+                (None, Some(path)) => Some(naive_client::engine::replay::StartupTape::Replay(
+                    cwd.join(path),
+                )),
+                (None, None) => None,
+            };
             let args = match naive_client::project_config::find_config(&cwd) {
                 Some(config_path) => {
                     let project_root = config_path.parent().unwrap();
@@ -77,7 +90,7 @@ pub fn run() {
                     std::process::exit(1);
                 }
             };
-            run_engine(args);
+            run_engine_with(args, startup);
         }
 
         // The same bounded subprocess protocol is used by CLI and editor tests.
@@ -465,10 +478,16 @@ fn print_test_report(report: &naive_client::test_execution::TestSuiteReport, exp
 }
 
 fn run_engine(args: CliArgs) {
+    run_engine_with(args, None);
+}
+
+/// Run the engine, recording or replaying from the first frame if asked.
+fn run_engine_with(args: CliArgs, startup: Option<naive_client::engine::replay::StartupTape>) {
     let event_loop = winit::event_loop::EventLoop::new().expect("Failed to create event loop");
     event_loop.set_control_flow(winit::event_loop::ControlFlow::Poll);
 
     let mut engine = naive_client::engine::Engine::new(args);
+    engine.startup_tape = startup;
 
     event_loop.run_app(&mut engine).expect("Event loop error");
 }

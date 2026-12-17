@@ -33,6 +33,7 @@ use crate::world::SceneWorld;
 
 mod commands;
 mod frame;
+pub mod replay;
 mod winit_input;
 
 /// Main engine struct implementing winit's ApplicationHandler.
@@ -131,6 +132,17 @@ pub struct Engine {
     pub viewport: Rc<RefCell<naive_sim::presentation::Viewport>>,
     /// Records or replays input through the shared frame schedule.
     pub tape: naive_sim::replay::SharedTape,
+    /// `naive run --record/--replay`, started once the scene has loaded.
+    pub startup_tape: Option<replay::StartupTape>,
+    /// Where `naive run --record` writes when the window closes.
+    cli_recording: Option<PathBuf>,
+    /// Headless replays the `replay` command runs in another process.
+    replay_jobs: replay::ReplayJobs,
+    /// Scene and script changes made while a replay ran, applied after it.
+    deferred_reloads: (
+        std::collections::HashSet<PathBuf>,
+        std::collections::HashSet<PathBuf>,
+    ),
     pub script_ui: Rc<RefCell<naive_sim::presentation::UiFrame>>,
     pub script_camera_override: crate::scripting::SharedCameraOverride,
 
@@ -204,6 +216,10 @@ impl Engine {
             editor_scene_path: None,
             viewport: Rc::new(RefCell::new(Default::default())),
             tape: Default::default(),
+            startup_tape: None,
+            cli_recording: None,
+            replay_jobs: Default::default(),
+            deferred_reloads: Default::default(),
             script_ui: Rc::new(RefCell::new(Default::default())),
             script_camera_override: Rc::new(RefCell::new(None)),
             texture_resources: None,
@@ -1262,6 +1278,26 @@ impl Engine {
             self.handle_shader_reload(&path);
         }
 
+        // A replay runs the code it started with: changes wait until it
+        // ends. A recording cannot be repeated past a change to its code.
+        if self.tape.borrow().is_replaying() {
+            if !scene_paths.is_empty() || !script_paths.is_empty() {
+                tracing::info!("Scene and script changes wait until the replay ends");
+            }
+            self.deferred_reloads.0.extend(scene_paths.drain());
+            self.deferred_reloads.1.extend(script_paths.drain());
+        } else {
+            scene_paths.extend(self.deferred_reloads.0.drain());
+            script_paths.extend(self.deferred_reloads.1.drain());
+            if (!scene_paths.is_empty() || !script_paths.is_empty())
+                && self.tape.borrow().is_recording()
+            {
+                self.note_command_for_tape(naive_sim::replay::RecordedCommand::Unreplayable {
+                    command: "hot reload".into(),
+                });
+            }
+        }
+
         for path in scene_paths {
             if crate::watcher::is_active_scene(self.scene_path.as_deref(), &path) {
                 self.handle_scene_reload(&path);
@@ -1660,6 +1696,19 @@ impl Engine {
     /// or scene preflight fails (an asset, or a script that is missing or does
     /// not compile), preserving the current scene.
     pub(crate) fn replace_scene(&mut self, scene: crate::scene::SceneFile) -> bool {
+        self.replace_scene_with(scene, None)
+    }
+
+    /// [`Engine::replace_scene`]. With `fresh`, everything else starts
+    /// from nothing too (`Engine::restart_fresh`), once the scene has passed
+    /// its checks: a new Lua VM, whose objects are numbered from the point
+    /// the headless runner uses, just before the scene's scripts load.
+    pub(crate) fn replace_scene_with(
+        &mut self,
+        scene: crate::scene::SceneFile,
+        fresh: Option<replay::FreshStart>,
+    ) -> bool {
+        let fresh_vm = fresh.is_some();
         let Some(gpu) = &self.gpu else {
             return false;
         };
@@ -1689,6 +1738,12 @@ impl Engine {
         if let Err(error) = preflight {
             tracing::error!("Scene replacement failed: {error}, keeping old scene");
             return false;
+        }
+        if let Some(fresh) = &fresh {
+            if let Err(error) = self.reset_for_fresh_start(fresh) {
+                tracing::error!("Fresh start failed: {error}");
+                return false;
+            }
         }
         // Empty the scene the same way the headless runner does: the Lua VM
         // and the event log carry over, per-scene state starts again. Commands
@@ -1744,6 +1799,9 @@ impl Engine {
 
         // Load and initialize scripts only after construction releases its borrows.
         if let (Some(world), Some(runtime)) = (&self.scene_world, self.script_runtime.as_mut()) {
+            if fresh_vm {
+                runtime.restart_object_numbering();
+            }
             if let Err(error) =
                 crate::sim::initialize_pending_scripts(world, runtime, &self.project_root)
             {
@@ -1905,6 +1963,9 @@ impl Engine {
 
         // Phase 8: Process command socket before input
         self.process_commands();
+        if self.startup_tape.is_some() && self.scene_world.is_some() {
+            self.begin_startup_tape();
+        }
 
         // Editor mode: update the free camera
         if self.args.editor_mode {
@@ -2676,6 +2737,7 @@ impl ApplicationHandler for Engine {
         match event {
             WindowEvent::CloseRequested => {
                 tracing::info!("Close requested, exiting");
+                self.finish_cli_recording();
                 event_loop.exit();
             }
             WindowEvent::Resized(new_size) => {
