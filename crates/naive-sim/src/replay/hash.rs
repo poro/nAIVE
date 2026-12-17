@@ -392,6 +392,7 @@ fn json_differences(
 
 /// Folders a project fingerprint skips: build output, captures and the
 /// recordings themselves.
+#[cfg(not(target_arch = "wasm32"))]
 const SKIPPED_DIRS: [&str; 6] = [
     "recordings",
     "captures",
@@ -405,12 +406,17 @@ const SKIPPED_DIRS: [&str; 6] = [
 /// relative path, so a replay can say which changed since a recording.
 /// Empty in the browser, which cannot list folders.
 pub fn project_fingerprint(root: &Path) -> BTreeMap<String, String> {
-    let mut files = BTreeMap::new();
     #[cfg(not(target_arch = "wasm32"))]
-    fingerprint_dir(root, root, &mut files, 0);
+    {
+        let mut files = BTreeMap::new();
+        fingerprint_dir(root, root, &mut files, 0);
+        files
+    }
     #[cfg(target_arch = "wasm32")]
-    let _ = root;
-    files
+    {
+        let _ = root;
+        BTreeMap::new()
+    }
 }
 
 /// At most this many files go into a fingerprint.
