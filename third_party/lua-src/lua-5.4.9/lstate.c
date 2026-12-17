@@ -55,6 +55,14 @@ typedef struct LG {
 ** A macro to create a "random" seed when a state is created;
 ** the seed is used to randomize string hashes.
 */
+/*
+** nAIVE patch: a fixed seed, so strings hash the same on every run and
+** 'pairs' visits string keys in the same order. Stock Lua mixes the time
+** and addresses (ASLR) in, against hash flooding by untrusted input;
+** nAIVE's scripts are the game's own, and replays need determinism.
+*/
+#define luai_makeseed(L)	cast(unsigned int, 0x2545F491u)
+
 #if !defined(luai_makeseed)
 
 #include <time.h>
@@ -365,6 +373,17 @@ LUA_API int lua_resetthread (lua_State *L) {
 }
 
 
+/*
+** nAIVE patch: restart object numbering at 'n' (see 'hid' in lobject.h).
+** The engine and the headless runner register different host functions
+** before a scene's scripts load; numbering from the same point afterwards
+** gives scripts the same table-key order in both.
+*/
+LUA_API void lua_naive_setnexthid (lua_State *L, unsigned int n) {
+  G(L)->nexthid = n;
+}
+
+
 LUA_API lua_State *lua_newstate (lua_Alloc f, void *ud) {
   int i;
   lua_State *L;
@@ -386,6 +405,8 @@ LUA_API lua_State *lua_newstate (lua_Alloc f, void *ud) {
   g->ud_warn = NULL;
   g->mainthread = L;
   g->seed = luai_makeseed(L);
+  L->hid = 0;  /* nAIVE patch: the main thread is object 0 */
+  g->nexthid = 1;
   g->gcstp = GCSTPGC;  /* no GC while building state */
   g->strt.size = g->strt.nuse = 0;
   g->strt.hash = NULL;

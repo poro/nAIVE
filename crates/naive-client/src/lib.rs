@@ -37,6 +37,7 @@ pub use naive_sim::physics;
 pub mod pipeline;
 pub mod project_config;
 pub use naive_sim::project_path;
+pub use naive_sim::replay;
 pub mod publish;
 pub mod reflect;
 pub mod renderer;

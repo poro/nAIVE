@@ -18,7 +18,8 @@ use std::cell::RefCell;
 use std::collections::HashMap;
 
 use crate::particles::ParticleSystem;
-use crate::presentation::{CameraShakeState, UiFrame};
+use crate::presentation::{CameraShakeState, UiFrame, Viewport};
+use crate::replay::{FrameEnd, InputTape, RecordedCommand};
 use crate::scripting::{
     ScriptRuntime, SharedEntityCommandQueue, SharedEventBus, SharedInputState, SharedPhysicsWorld,
     SharedSceneWorld,
@@ -29,7 +30,9 @@ use crate::tween::TweenSystem;
 /// One step of a frame. [`FRAME_PHASES`] lists them in the order they run.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum FramePhase {
-    /// [`FrameHost::begin_input`]: make this frame's input current.
+    /// [`FrameHost::begin_input`]: make this frame's input current. Then
+    /// the host's [`InputTape`] records it, or replaces it with a
+    /// recording's.
     Input,
     /// Mouse look, movement and jumping for player characters, while the
     /// cursor is captured and [`FrameHost::player_control_allowed`].
@@ -140,6 +143,11 @@ pub struct FrameState<'a> {
     /// The engine wraps the CPU particles for its GPU adapter.
     pub particle_system: &'a RefCell<dyn AsMut<ParticleSystem>>,
     pub tween_system: &'a mut TweenSystem,
+    /// Records or replays the host's input ([`crate::replay`]).
+    pub tape: &'a RefCell<InputTape>,
+    /// The size scripts see (`screen_to_ray`, `ui.screen_width`). A replay
+    /// sets the recorded size.
+    pub viewport: &'a RefCell<Viewport>,
 }
 
 /// What the native engine and the headless runner each supply to the shared
@@ -188,30 +196,121 @@ pub trait FrameHost {
     fn step_swarms(&mut self, dt: f32);
 }
 
-/// Run one frame of `dt` seconds through the shared schedule.
-pub fn run_frame<H: FrameHost + ?Sized>(host: &mut H, dt: f32, mode: FrameMode) {
+/// Run one frame of `dt` seconds through the shared schedule. Returns the
+/// time step the frame ran with, which a replay takes from its recording.
+pub fn run_frame<H: FrameHost + ?Sized>(host: &mut H, dt: f32, mode: FrameMode) -> f32 {
+    let running = mode == FrameMode::Running;
+    let dt = if running {
+        begin_tape_frame(host, dt)
+    } else {
+        dt
+    };
+    let mut control = host.player_control_allowed();
     for phase in FRAME_PHASES {
         let dt = match mode {
             FrameMode::Running => dt,
             FrameMode::Paused if phase.runs_while_paused() => 0.0,
             FrameMode::Paused => continue,
         };
-        if run_phase(host, phase, dt) {
+        if run_phase(host, phase, dt, &mut control) {
             trace::note(phase);
         }
     }
+    if running {
+        end_tape_frame(host);
+    }
+    dt
+}
+
+/// The tape's start of a running frame: its time step, and the editor
+/// commands a replay applies before it.
+fn begin_tape_frame<H: FrameHost + ?Sized>(host: &mut H, dt: f32) -> f32 {
+    let Some(state) = host.frame_state() else {
+        return dt;
+    };
+    let logged = state.event_bus.borrow().logged_count();
+    let start = state.tape.borrow_mut().begin_frame(dt, logged);
+    for command in &start.commands {
+        apply_recorded_command(&state, command);
+    }
+    start.dt
+}
+
+/// Apply an editor command a recording holds, as the engine applied it.
+fn apply_recorded_command(state: &FrameState<'_>, command: &RecordedCommand) {
+    match command {
+        RecordedCommand::RunLua { code } => {
+            if let Err(error) = state.script_runtime.run_editor_code(code) {
+                tracing::warn!("Replayed run_lua failed: {}", error.message);
+            }
+        }
+        RecordedCommand::EmitEvent { event_type, data } => state
+            .event_bus
+            .borrow_mut()
+            .emit(event_type, data.clone().into_iter().collect()),
+        // The tape stops a replay before a frame that has one.
+        RecordedCommand::Unreplayable { .. } => {}
+    }
+}
+
+/// The tape's `Input` step: record this frame's input, or replace it with
+/// the recording's. Returns whether the player controller may run.
+fn tape_input<H: FrameHost + ?Sized>(host: &mut H, control: bool) -> bool {
+    let Some(state) = host.frame_state() else {
+        return control;
+    };
+    let mut tape = state.tape.borrow_mut();
+    if !tape.is_active() {
+        return control;
+    }
+    let mut size = {
+        let viewport = state.viewport.borrow();
+        [viewport.width, viewport.height]
+    };
+    let control = tape.input(&mut state.input.borrow_mut(), control, &mut size);
+    *state.viewport.borrow_mut() = Viewport::new(size[0], size[1]);
+    control
+}
+
+/// The tape's end of a running frame: record or check the world it left.
+fn end_tape_frame<H: FrameHost + ?Sized>(host: &mut H) {
+    let Some(state) = host.frame_state() else {
+        return;
+    };
+    let mut tape = state.tape.borrow_mut();
+    if !tape.is_active() {
+        return;
+    }
+    let scene_world = state.scene_world.borrow();
+    let physics_world = state.physics_world.borrow();
+    let event_bus = state.event_bus.borrow();
+    tape.end_frame(Some(FrameEnd {
+        scene_world: &scene_world,
+        physics_world: &physics_world,
+        script_runtime: state.script_runtime,
+        event_bus: &event_bus,
+    }));
 }
 
 /// Run `phase`. False when it was skipped: no scene is loaded, or the player
-/// controller is off.
-fn run_phase<H: FrameHost + ?Sized>(host: &mut H, phase: FramePhase, dt: f32) -> bool {
+/// controller is off. `control` is whether the player controller may run;
+/// the `Input` phase settles it for the frame.
+fn run_phase<H: FrameHost + ?Sized>(
+    host: &mut H,
+    phase: FramePhase,
+    dt: f32,
+    control: &mut bool,
+) -> bool {
     match phase {
         // Host hooks alone; they run even before a scene has loaded.
-        FramePhase::Input => host.begin_input(),
+        FramePhase::Input => {
+            host.begin_input();
+            *control = tape_input(host, *control);
+        }
         FramePhase::Animations => host.advance_animations(dt),
         FramePhase::Audio => host.update_audio(),
         FramePhase::Swarms => host.step_swarms(dt),
-        FramePhase::PlayerController if !host.player_control_allowed() => return false,
+        FramePhase::PlayerController if !*control => return false,
         _ => {
             let Some(state) = host.frame_state() else {
                 return false;
@@ -255,6 +354,8 @@ fn run_shared_step(state: FrameState<'_>, phase: FramePhase, dt: f32) -> Then {
         camera_shake,
         particle_system,
         tween_system,
+        tape: _,
+        viewport: _,
     } = state;
     match phase {
         FramePhase::PlayerController => {
@@ -431,7 +532,9 @@ mod tests {
             hooks: Vec::new(),
             player_control: true,
         };
-        let phases = trace::record_phases(|| run_frame(&mut host, 0.5, FrameMode::Running));
+        let phases = trace::record_phases(|| {
+            run_frame(&mut host, 0.5, FrameMode::Running);
+        });
         assert_eq!(
             phases,
             [
@@ -444,7 +547,9 @@ mod tests {
         assert_eq!(host.hooks, ["input", "animations", "audio", "swarms"]);
 
         host.hooks.clear();
-        let phases = trace::record_phases(|| run_frame(&mut host, 0.5, FrameMode::Paused));
+        let phases = trace::record_phases(|| {
+            run_frame(&mut host, 0.5, FrameMode::Paused);
+        });
         assert_eq!(phases, [FramePhase::Swarms]);
         assert_eq!(host.hooks, ["swarms(0)"]);
     }

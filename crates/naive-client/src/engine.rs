@@ -129,6 +129,8 @@ pub struct Engine {
 
     // GPU-free presentation state shared with Lua.
     pub viewport: Rc<RefCell<naive_sim::presentation::Viewport>>,
+    /// Records or replays input through the shared frame schedule.
+    pub tape: naive_sim::replay::SharedTape,
     pub script_ui: Rc<RefCell<naive_sim::presentation::UiFrame>>,
     pub script_camera_override: crate::scripting::SharedCameraOverride,
 
@@ -201,6 +203,7 @@ impl Engine {
             test_jobs: crate::test_execution::TestJobs::default(),
             editor_scene_path: None,
             viewport: Rc::new(RefCell::new(Default::default())),
+            tape: Default::default(),
             script_ui: Rc::new(RefCell::new(Default::default())),
             script_camera_override: Rc::new(RefCell::new(None)),
             texture_resources: None,
@@ -220,6 +223,18 @@ impl Engine {
                 crate::shader::get_triangle_wgsl()
             }
         }
+    }
+
+    /// Start a run on a fresh Lua VM, once its API is registered and before
+    /// the scene's scripts load: a new `math.random` seed each run, so games
+    /// still vary, and object numbering from the point the headless runner
+    /// uses (`ScriptRuntime::restart_object_numbering`).
+    fn start_script_run(&mut self, script_runtime: &ScriptRuntime) {
+        let seed = naive_sim::scripting::clock_seed();
+        if let Err(error) = script_runtime.seed_random(seed) {
+            tracing::warn!("Could not seed math.random: {error}");
+        }
+        script_runtime.restart_object_numbering();
     }
 
     /// Register every Lua API table on `script_runtime`. `load_scene` and
@@ -458,6 +473,7 @@ impl Engine {
         // Phase 6: Initialize scripting runtime
         let mut script_runtime = ScriptRuntime::new();
         self.register_script_apis(&script_runtime);
+        self.start_script_run(&script_runtime);
 
         if let Some(world) = &self.scene_world {
             if let Err(error) = crate::sim::initialize_pending_scripts(
@@ -609,6 +625,7 @@ impl Engine {
         // Initialize scripting runtime with full API suite (same as load_scene)
         let script_runtime = ScriptRuntime::new();
         self.register_script_apis(&script_runtime);
+        self.start_script_run(&script_runtime);
 
         let mut script_runtime = script_runtime;
         if let Some(world) = &self.scene_world {

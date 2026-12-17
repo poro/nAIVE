@@ -17,8 +17,9 @@ use serde::{Deserialize, Serialize};
 macro_rules! keys {
     ($($variant:ident = $name:literal $(| $alias:literal)*;)*) => {
         /// A keyboard key by its position on a US layout, whatever the
-        /// keyboard's language (`W` is the key above `S`).
-        #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+        /// keyboard's language (`W` is the key above `S`). Keys order as
+        /// declared, so snapshots list them the same way every run.
+        #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
         pub enum Key {
             $($variant,)*
         }
@@ -76,7 +77,7 @@ keys! {
 }
 
 /// A mouse button.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub enum MouseButton {
     Left,
     Right,
@@ -94,6 +95,38 @@ impl MouseButton {
             _ => None,
         }
     }
+
+    /// The button's name in bindings, Lua and recordings.
+    pub fn name(self) -> &'static str {
+        match self {
+            MouseButton::Left => "Left",
+            MouseButton::Right => "Right",
+            MouseButton::Middle => "Middle",
+        }
+    }
+}
+
+/// Everything the simulation can read of input in one frame: what a
+/// recording stores and a replay restores ([`InputState::snapshot`],
+/// [`InputState::restore`]). Sets are sorted.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct InputSnapshot {
+    pub keys_held: Vec<Key>,
+    pub keys_down: Vec<Key>,
+    pub keys_up: Vec<Key>,
+    pub buttons_held: Vec<MouseButton>,
+    pub buttons_down: Vec<MouseButton>,
+    pub buttons_up: Vec<MouseButton>,
+    pub mouse_delta: Vec2,
+    pub scroll_delta: Vec2,
+    pub cursor: Vec2,
+    pub cursor_captured: bool,
+}
+
+fn sorted<T: Ord + Copy>(set: &HashSet<T>) -> Vec<T> {
+    let mut items: Vec<T> = set.iter().copied().collect();
+    items.sort_unstable();
+    items
 }
 
 /// One change in input, as the engine reports it from window events.
@@ -433,6 +466,46 @@ impl InputState {
     /// The first key or button bound to `action`, if the bindings have one.
     pub fn first_trigger(&self, action: &str) -> Option<&InputTrigger> {
         self.bindings.actions.get(action)?.first()
+    }
+
+    /// What the simulation can read of input now.
+    pub fn snapshot(&self) -> InputSnapshot {
+        InputSnapshot {
+            keys_held: sorted(&self.keys_held),
+            keys_down: sorted(&self.keys_just_pressed),
+            keys_up: sorted(&self.keys_just_released),
+            buttons_held: sorted(&self.mouse_buttons_held),
+            buttons_down: sorted(&self.mouse_buttons_just_pressed),
+            buttons_up: sorted(&self.mouse_buttons_just_released),
+            mouse_delta: self.mouse_delta,
+            scroll_delta: self.scroll_delta,
+            cursor: self.cursor_position,
+            cursor_captured: self.cursor_captured,
+        }
+    }
+
+    /// Replace everything the simulation can read of input with `snapshot`,
+    /// dropping synthetic input still queued: a replay ignores live input.
+    pub fn restore(&mut self, snapshot: &InputSnapshot) {
+        self.keys_held = snapshot.keys_held.iter().copied().collect();
+        self.keys_just_pressed = snapshot.keys_down.iter().copied().collect();
+        self.keys_just_released = snapshot.keys_up.iter().copied().collect();
+        self.mouse_buttons_held = snapshot.buttons_held.iter().copied().collect();
+        self.mouse_buttons_just_pressed = snapshot.buttons_down.iter().copied().collect();
+        self.mouse_buttons_just_released = snapshot.buttons_up.iter().copied().collect();
+        self.mouse_delta = snapshot.mouse_delta;
+        self.scroll_delta = snapshot.scroll_delta;
+        self.cursor_position = snapshot.cursor;
+        self.cursor_captured = snapshot.cursor_captured;
+        self.synthetic_keys_pressed.clear();
+        self.synthetic_keys_released.clear();
+        self.synthetic_mouse_pressed.clear();
+        self.synthetic_mouse_released.clear();
+    }
+
+    /// The bindings actions resolve through.
+    pub fn bindings(&self) -> &InputBindings {
+        &self.bindings
     }
 
     /// Inject synthetic key press (for MCP/testing).

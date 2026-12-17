@@ -45,6 +45,8 @@ pub struct EventBus {
     total_time: f64,
     /// Pending events to be flushed.
     pending: Vec<GameEvent>,
+    /// Events ever added to the log, including those it has since dropped.
+    logged: u64,
 }
 
 impl EventBus {
@@ -58,6 +60,7 @@ impl EventBus {
             log_file: None,
             total_time: 0.0,
             pending: Vec::new(),
+            logged: 0,
         }
     }
 
@@ -174,6 +177,7 @@ impl EventBus {
 
     /// Add to the ring buffer and, when enabled, the log file.
     fn append_to_log(&mut self, event: &GameEvent) {
+        self.logged += 1;
         if self.log.len() >= self.log_capacity {
             self.log.pop_front();
         }
@@ -199,6 +203,19 @@ impl EventBus {
     }
 
     /// Get the event log (ring buffer).
+    /// How many events have ever been logged. With
+    /// [`EventBus::logged_since`], picks out the events of one frame.
+    pub fn logged_count(&self) -> u64 {
+        self.logged
+    }
+
+    /// The logged events after the first `count`, as far as the log still
+    /// holds them.
+    pub fn logged_since(&self, count: u64) -> impl Iterator<Item = &GameEvent> {
+        let new = self.logged.saturating_sub(count).min(self.log.len() as u64) as usize;
+        self.log.iter().skip(self.log.len() - new)
+    }
+
     pub fn get_log(&self) -> &VecDeque<GameEvent> {
         &self.log
     }

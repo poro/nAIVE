@@ -7,15 +7,21 @@ use naive_client::cli::CliArgs;
 
 /// Parse the command line and run the requested subcommand.
 pub fn run() {
-    tracing_subscriber::fmt()
-        .with_env_filter(
-            tracing_subscriber::EnvFilter::try_from_default_env()
-                .unwrap_or_else(|_| tracing_subscriber::EnvFilter::new("info")),
-        )
-        .init();
-
     let matches = CliArgs::command().get_matches();
     let args = CliArgs::from_arg_matches(&matches).unwrap_or_else(|e| e.exit());
+    let logs = tracing_subscriber::fmt().with_env_filter(
+        tracing_subscriber::EnvFilter::try_from_default_env()
+            .unwrap_or_else(|_| tracing_subscriber::EnvFilter::new("info")),
+    );
+    // `naive replay` prints its report on stdout, for tools to parse.
+    if matches!(
+        args.command,
+        Some(naive_client::cli::Command::Replay { .. })
+    ) {
+        logs.with_writer(std::io::stderr).init();
+    } else {
+        logs.init();
+    }
     let given = |id: &str| matches.value_source(id) == Some(ValueSource::CommandLine);
     tracing::info!("nAIVE runtime v{}", env!("CARGO_PKG_VERSION"));
 
@@ -107,6 +113,36 @@ pub fn run() {
                 }
             }
         }
+        // naive replay <file> [--to N] [--json]
+        Some(naive_client::cli::Command::Replay {
+            file,
+            to,
+            json,
+            timeout_seconds,
+        }) => {
+            let cwd = std::env::current_dir().expect("Failed to get current directory");
+            let root = naive_client::project_config::find_config(&cwd)
+                .and_then(|path| path.parent().map(std::path::Path::to_path_buf))
+                .unwrap_or_else(|| std::path::PathBuf::from(&args.project));
+            let outcome = naive_client::test_runner::replay_file(
+                &root,
+                std::path::Path::new(file),
+                *to,
+                std::time::Duration::from_secs(*timeout_seconds),
+            );
+            match outcome {
+                Ok(report) if *json => println!(
+                    "{}",
+                    serde_json::to_string_pretty(&report).expect("reports serialize")
+                ),
+                Ok(report) => println!("{}", report.summary()),
+                Err(error) => {
+                    eprintln!("Error: {error}");
+                    std::process::exit(1);
+                }
+            }
+        }
+
         Some(naive_client::cli::Command::TestWorker { request, result }) => {
             if let Err(error) = naive_client::test_execution::run_worker(request, result) {
                 eprintln!("Test worker failed: {error}");

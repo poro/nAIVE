@@ -180,7 +180,7 @@ static Node *mainpositionTV (const Table *t, const TValue *key) {
     }
     default: {
       GCObject *o = gcvalue(key);
-      return hashpointer(t, o);
+      return hashmod(t, o->hid);  /* nAIVE patch: not by address */
     }
   }
 }

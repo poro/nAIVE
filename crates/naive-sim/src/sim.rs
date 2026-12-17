@@ -873,7 +873,11 @@ pub fn dispatch_lua_events(
                     let tbl = lua.create_table()?;
                     tbl.set("type", event.event_type.clone())?;
                     let data_tbl = lua.create_table()?;
-                    for (key, value) in &event.data {
+                    // In key order: a Rust map's order changes from run to
+                    // run, and insertion order can change `pairs` order.
+                    let mut data: Vec<_> = event.data.iter().collect();
+                    data.sort_unstable_by(|a, b| a.0.cmp(b.0));
+                    for (key, value) in data {
                         match value {
                             serde_json::Value::Number(number) => {
                                 if let Some(value) = number.as_f64() {
