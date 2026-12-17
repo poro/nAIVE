@@ -856,6 +856,7 @@ impl Engine {
                 to,
                 action,
                 path,
+                timeout_seconds,
             }) => {
                 let from = frame.or(from).map(u64::from);
                 let to = frame.or(to).map(u64::from).or(from);
@@ -874,7 +875,7 @@ impl Engine {
                         path,
                         Some(to.min(u64::from(u32::MAX)) as u32),
                         Some(super::replay::TraceRequest { from, to, action }),
-                        naive_core::command::DEFAULT_TEST_TIMEOUT_SECONDS,
+                        timeout_seconds.unwrap_or_default().get(),
                         pending,
                     );
                     return;

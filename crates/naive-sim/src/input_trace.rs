@@ -158,11 +158,10 @@ impl TraceLog {
         control: bool,
         has_player: bool,
     ) {
-        let frame = frame.unwrap_or_else(|| {
-            let frame = self.next_live_frame;
-            self.next_live_frame += 1;
-            frame
-        });
+        // Live frames carry on from the last numbered one, so frame numbers
+        // keep rising after a recording or replay ends.
+        let frame = frame.unwrap_or(self.next_live_frame);
+        self.next_live_frame = frame + 1;
         let down = key_names(&now.keys_down, &now.buttons_down);
         let up = key_names(&now.keys_up, &now.buttons_up);
         let changes = down
@@ -219,6 +218,12 @@ impl TraceLog {
             },
             reads: std::mem::take(&mut self.pending),
         });
+    }
+
+    /// A frame ended without running the schedule (the engine is paused):
+    /// reads made during it belong to no frame that will be traced.
+    pub fn skip_frame(&mut self) {
+        self.pending.clear();
     }
 
     /// Close the open frame, naming script readers with `script_label`.
@@ -312,15 +317,15 @@ fn summarize(frame: &TraceFrame) -> Vec<String> {
         let readers: Vec<String> = frame
             .reads
             .iter()
-            .filter(|r| r.action == fired.action && r.query == "just_pressed")
+            .filter(|r| r.action == fired.action)
             .map(|r| match &r.outcome {
-                Some(outcome) => format!("{} ({}, {outcome})", r.by, r.result),
-                None => format!("{} ({})", r.by, r.result),
+                Some(outcome) => format!("{} ({} {}, {outcome})", r.by, r.query, r.result),
+                None => format!("{} ({} {})", r.by, r.query, r.result),
             })
             .collect();
         if readers.is_empty() {
             lines.push(format!(
-                "{}: nothing asked just_pressed(\"{}\") this frame",
+                "{}: nothing read \"{}\" this frame",
                 fired.action, fired.action
             ));
         } else {

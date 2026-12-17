@@ -329,6 +329,12 @@ impl InputState {
         self.trace.borrow_mut().close(script_label);
     }
 
+    /// A frame passed without the schedule (the engine is paused): reads
+    /// made during it are not carried into the next traced frame.
+    pub fn trace_skip_frame(&self) {
+        self.trace.borrow_mut().skip_frame();
+    }
+
     /// Traced frames `from..=to`, optionally only about `action`.
     pub fn trace_frames(&self, from: u64, to: u64, action: Option<&str>) -> Vec<TraceFrame> {
         self.trace.borrow().frames(from, to, action)

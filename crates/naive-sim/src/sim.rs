@@ -90,7 +90,17 @@ pub fn update_fps_controller(
                 input.note_read(controller, action, "pressed", true, Some("moved".into()));
             }
         }
-        let speed = if input.pressed("sprint") {
+        let sprint = input.pressed("sprint");
+        if sprint {
+            input.note_read(
+                controller,
+                "sprint",
+                "pressed",
+                true,
+                Some("sprinted".into()),
+            );
+        }
+        let speed = if sprint {
             cc.move_speed * cc.sprint_multiplier
         } else {
             cc.move_speed

@@ -234,7 +234,7 @@ A frame reads like this:
    {"by": "script logic/menu.lua (pause_menu)", "action": "jump", "query": "just_pressed", "result": true}],
  "cursor_captured": true, "player_controller": "ran",
  "summary": ["Space went down: jump",
-             "jump read by engine.player_controller (true, ignored: not on the ground), script logic/menu.lua (pause_menu) (true)"]}
+             "jump read by engine.player_controller (just_pressed true, ignored: not on the ground), script logic/menu.lua (pause_menu) (just_pressed true)"]}
 ```
 
 and the summary names each way a press can come to nothing:
@@ -242,10 +242,10 @@ and the summary names each way a press can come to nothing:
 | Summary line | Meaning |
 |--------------|---------|
 | `K went down: bound to no action` | The key isn't in `input/bindings.yaml` for any action |
-| `fire: nothing asked just_pressed("fire") this frame` | The action fired but no script or engine part asked about it |
+| `fire: nothing read "fire" this frame` | The action fired but no script or engine part asked about it |
 | `player controller off: cursor not captured` / `off: not allowed here` | The engine's controller did not run: the window hasn't captured the cursor yet, or the editor's free camera has the keys |
-| `jump read by engine.player_controller (true, ignored: not on the ground)` | It ran and ignored the jump |
-| `jump read by script logic/menu.lua (pause_menu) (true)` | A script got the press; what it did with it is up to the script |
+| `jump read by engine.player_controller (just_pressed true, ignored: not on the ground)` | It ran and ignored the jump |
+| `jump read by script logic/menu.lua (pause_menu) (just_pressed true)` | A script got the press; what it did with it is up to the script |
 
 nAIVE's `ui` only draws, so no part of the engine takes an input away from
 another: every reader of a frame sees the same input. The trace therefore

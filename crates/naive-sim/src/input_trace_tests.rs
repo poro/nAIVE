@@ -44,7 +44,7 @@ fn a_frame_says_what_each_key_did_and_who_read_it() {
         [
             "K went down: bound to no action",
             "Space went down: jump",
-            "jump read by engine.cursor_capture (true), script logic/player.lua (player #7) (true)",
+            "jump read by engine.cursor_capture (just_pressed true), script logic/player.lua (player #7) (just_pressed true)",
             "player controller off: cursor not captured",
         ]
     );
@@ -154,7 +154,7 @@ fn the_trace_explains_a_jump_that_did_nothing() {
     assert!(
         frame
             .summary
-            .contains(&"fire: nothing asked just_pressed(\"fire\") this frame".to_string()),
+            .contains(&"fire: nothing read \"fire\" this frame".to_string()),
         "{:?}",
         frame.summary
     );
@@ -187,4 +187,38 @@ fn a_replay_traces_the_frames_asked_for_by_their_recorded_numbers() {
     assert_eq!(frames, [28, 29, 30, 31, 32]);
     assert_eq!(report.trace[2].actions[0].action, "jump");
     assert_eq!(report.trace[3].actions[0].state, "just_released");
+}
+
+#[test]
+fn frame_numbers_keep_rising_after_a_replay_and_paused_reads_are_dropped() {
+    let mut input = InputState::new(bindings());
+    for frame in 0..5 {
+        input.trace_open_frame(Some(frame), true, false);
+        input.trace_close_frame(|bits| bits.to_string());
+    }
+    // Live again: numbering carries on.
+    input.trace_open_frame(None, true, false);
+    input.trace_close_frame(|bits| bits.to_string());
+    assert_eq!(input.trace_span(), Some((0, 5)));
+
+    // Reads made during a paused frame do not land on the next one.
+    input.note_read(
+        Reader::Engine("cursor_capture"),
+        "jump",
+        "just_pressed",
+        true,
+        None,
+    );
+    input.trace_skip_frame();
+    input.handle_event(InputEvent::Key {
+        key: Key::Space,
+        pressed: true,
+    });
+    input.trace_open_frame(None, true, false);
+    input.note_read(Reader::Script(3), "jump", "pressed", true, None);
+    input.trace_close_frame(|bits| format!("#{bits}"));
+    let frame = &input.trace_frames(6, 6, None)[0];
+    assert_eq!(frame.reads.len(), 1);
+    // A pressed() read counts as reading the action.
+    assert_eq!(frame.summary[1], "jump read by script #3 (pressed true)");
 }
