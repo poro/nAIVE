@@ -147,13 +147,16 @@ jobs:
 
       # .cargo/config.toml points SLANG_DIR at vendor/. Windows loads slang.dll
       # from PATH, so the SDK bin directory is added for tests and cargo run.
+      # Git Bash on windows-latest has neither Info-ZIP unzip nor a tar that
+      # reads zip files, so this step uses PowerShell Expand-Archive.
       - name: Install SLANG SDK
-        shell: bash
+        shell: pwsh
         run: |
-          mkdir -p vendor
-          curl -fsSL "https://github.com/shader-slang/slang/releases/download/v${SLANG_VERSION}/slang-${SLANG_VERSION}-windows-x86_64.zip" -o slang.zip
-          unzip -q slang.zip -d vendor
-          echo "$GITHUB_WORKSPACE/vendor/bin" >> "$GITHUB_PATH"
+          New-Item -ItemType Directory -Force -Path vendor | Out-Null
+          curl.exe -fsSL "https://github.com/shader-slang/slang/releases/download/v$env:SLANG_VERSION/slang-$env:SLANG_VERSION-windows-x86_64.zip" -o slang.zip
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          Expand-Archive -Path slang.zip -DestinationPath vendor -Force
+          "$env:GITHUB_WORKSPACE\vendor\bin" | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8NoBOM -Append
 
       - uses: Swatinem/rust-cache@v2
 
