@@ -152,7 +152,7 @@ jobs:
         run: |
           mkdir -p vendor
           curl -fsSL "https://github.com/shader-slang/slang/releases/download/v${SLANG_VERSION}/slang-${SLANG_VERSION}-windows-x86_64.zip" -o slang.zip
-          tar -xf slang.zip -C vendor
+          unzip -q slang.zip -d vendor
           echo "$GITHUB_WORKSPACE/vendor/bin" >> "$GITHUB_PATH"
 
       - uses: Swatinem/rust-cache@v2
