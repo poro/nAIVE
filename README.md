@@ -33,7 +33,7 @@ From a one-paragraph prompt, headless Claude Code (Opus 5.5) built a small origi
 | Prototype | Browser WebGPU clear-canvas demo; it does not yet run native engine scenes or Lua games |
 | Stub / planned | Multiplayer hosting, matchmaking, AI Director and `naive publish`; animation/UI expansion and production hardening |
 
-macOS is the primary development platform. Linux is checked in CI and exercised with software Vulkan by the release smoke test; Windows is not supported. Benchmark figures below describe individual demo runs, not a cross-engine comparison or a general performance guarantee.
+macOS is the primary development platform. Linux is checked in CI and exercised with software Vulkan by the release smoke test. Windows is built and unit-tested in CI on `windows-latest`. Benchmark figures below describe individual demo runs, not a cross-engine comparison or a general performance guarantee.
 
 ---
 
@@ -59,6 +59,8 @@ mkdir -p vendor
 curl -L https://github.com/shader-slang/slang/releases/download/v2026.2.2/slang-2026.2.2-macos-aarch64.tar.gz | tar xz -C vendor/
 # macOS Intel:
 curl -L https://github.com/shader-slang/slang/releases/download/v2026.2.2/slang-2026.2.2-macos-x86_64.tar.gz | tar xz -C vendor/
+# Linux:
+curl -L https://github.com/shader-slang/slang/releases/download/v2026.2.2/slang-2026.2.2-linux-x86_64.tar.gz | tar xz -C vendor/
 
 export SLANG_DIR=$(pwd)/vendor
 cargo build --release
@@ -66,6 +68,30 @@ cargo build --release
 # it stays free of the Slang libraries.
 cargo build --release -p naive-player
 ```
+
+### From source (Windows, PowerShell)
+
+Install [Rust](https://rustup.rs/), [Git LFS](https://git-lfs.com/), Visual Studio Build Tools with the MSVC C++ toolchain, and a GPU driver with DirectX 12 or Vulkan.
+
+```powershell
+git clone https://github.com/poro/nAIVE.git
+cd nAIVE
+git lfs install --local
+git lfs pull
+
+New-Item -ItemType Directory -Force vendor | Out-Null
+Invoke-WebRequest -Uri https://github.com/shader-slang/slang/releases/download/v2026.2.2/slang-2026.2.2-windows-x86_64.zip -OutFile slang.zip
+Expand-Archive -Path slang.zip -DestinationPath vendor -Force
+
+$env:SLANG_DIR = (Resolve-Path vendor).Path
+$env:PATH = "$env:SLANG_DIR\bin;$env:PATH"
+cargo build --release
+# The player that `naive build` ships in game bundles. Build it on its own so
+# it stays free of the Slang libraries.
+cargo build --release -p naive-player
+```
+
+Keep `vendor\bin` on `PATH` when you run `naive.exe` or `cargo test`; Windows loads `slang.dll` from `PATH` or from the executable's directory. `.cargo/config.toml` already points `SLANG_DIR` at `vendor\`.
 
 Git LFS is required for the GLB and audio assets, including meshes embedded by `include_bytes!`. Install it before building from a clone. For core development without the Slang SDK, use `cargo test --workspace --exclude naive-web --no-default-features --locked`; native rendering uses built-in WGSL shaders, while Slang hot reload and Slang-defined pipeline passes require the SDK. See [development and release checks](docs/DEVELOPMENT.md) and [asset storage](docs/ASSETS.md).
 
@@ -78,8 +104,8 @@ The builds produce four binaries in `target/release/`:
 ### Requirements
 
 - Rust 1.88+ (for building from source; CI uses Rust 1.100)
-- macOS 12+ (Metal). Linux (Vulkan) compiles but is untested. Windows is not supported yet.
-- GPU with WebGPU support
+- macOS 12+ (Metal). Linux (Vulkan) compiles and is checked in CI. Windows 10/11 (DirectX 12 or Vulkan) builds and runs the engine; CI compiles and unit-tests it on `windows-latest`.
+- GPU with a wgpu backend: Metal on macOS, Vulkan on Linux, DirectX 12 or Vulkan on Windows
 
 ---
 
@@ -98,6 +124,17 @@ naive run --scene scenes/genesis.yaml
 
 # Run tests
 naive test
+```
+
+On Windows the same commands use `naive.exe` from `target\release\`. The editor and MCP bridge talk over the named pipe `\\.\pipe\naive-runtime` instead of `/tmp/naive-runtime.sock`. Pass `--socket \\.\pipe\my-engine` to run more than one engine.
+
+Known Windows limitations: the Python release smoke test still uses Unix sockets; Homebrew remains macOS-only; `scripts/build-web.sh` is a Unix shell script. Creating project symlinks in tests is Unix-only, but the engine still refuses a symlink that escapes the project when one is present.
+
+```powershell
+.\target\release\naive.exe init my-game
+cd my-game
+..\..\target\release\naive.exe run
+..\..\target\release\naive.exe test
 ```
 
 ### Project structure
@@ -166,7 +203,7 @@ my-game/
 - glTF/GLB import with vertex color support
 
 ### Infrastructure
-- MCP command socket for AI agent control
+- MCP command socket for AI agent control (Unix domain socket, or a named pipe on Windows)
 - Headless test runner for automated playtesting
 - Event bus with YAML schema validation
 - Spatial audio (Kira)

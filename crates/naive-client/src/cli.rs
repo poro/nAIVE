@@ -19,8 +19,9 @@ pub struct CliArgs {
     #[arg(long, default_value = "project")]
     pub project: String,
 
-    /// Path to the command socket for external control
-    #[arg(long, default_value = "/tmp/naive-runtime.sock")]
+    /// Path to the command socket (Unix) or named pipe (Windows) for external control
+    #[cfg_attr(not(windows), arg(long, default_value = "/tmp/naive-runtime.sock"))]
+    #[cfg_attr(windows, arg(long, default_value = r"\\.\pipe\naive-runtime"))]
     pub socket: String,
 
     /// Show the render debug HUD on startup

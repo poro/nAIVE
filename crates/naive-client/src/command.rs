@@ -50,9 +50,17 @@ pub fn spawn_definition(req: &CommandRequest) -> Result<crate::scene::EntityDef,
 }
 
 #[cfg(not(target_arch = "wasm32"))]
+mod ipc;
+#[cfg(all(unix, not(target_arch = "wasm32")))]
 mod socket;
-#[cfg(not(target_arch = "wasm32"))]
+#[cfg(all(unix, not(target_arch = "wasm32")))]
 pub use socket::{CommandServer, PendingCommand};
+#[cfg(windows)]
+mod pipe;
+#[cfg(windows)]
+mod pipe_security;
+#[cfg(windows)]
+pub use pipe::{CommandServer, PendingCommand};
 
 #[cfg(target_arch = "wasm32")]
 mod browser;
@@ -466,17 +474,60 @@ mod tests {
 
     fn test_socket_path() -> String {
         static NEXT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
-        format!(
-            "/tmp/naive-test-{}-{}-{}.sock",
+        let id = format!(
+            "naive-test-{}-{}-{}",
             std::process::id(),
             NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed),
             std::time::SystemTime::now()
                 .duration_since(std::time::UNIX_EPOCH)
                 .unwrap()
                 .as_nanos()
-        )
+        );
+        #[cfg(windows)]
+        {
+            format!(r"\\.\pipe\{id}")
+        }
+        #[cfg(unix)]
+        {
+            format!("/tmp/{id}.sock")
+        }
     }
 
+    #[cfg(unix)]
+    fn connect_command_endpoint(path: &str) -> std::os::unix::net::UnixStream {
+        let stream = std::os::unix::net::UnixStream::connect(path).unwrap();
+        stream
+            .set_read_timeout(Some(std::time::Duration::from_secs(2)))
+            .unwrap();
+        stream
+    }
+
+    #[cfg(windows)]
+    fn connect_command_endpoint(path: &str) -> std::fs::File {
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(2);
+        loop {
+            match std::fs::OpenOptions::new()
+                .read(true)
+                .write(true)
+                .open(path)
+            {
+                Ok(file) => return file,
+                Err(_) if std::time::Instant::now() < deadline => {
+                    std::thread::sleep(std::time::Duration::from_millis(10));
+                }
+                Err(error) => panic!("Cannot connect to {path}: {error}"),
+            }
+        }
+    }
+
+    fn read_command_line(stream: impl std::io::Read) -> String {
+        use std::io::{BufRead, BufReader};
+        let mut line = String::new();
+        BufReader::new(stream).read_line(&mut line).unwrap();
+        line
+    }
+
+    #[cfg(unix)]
     #[test]
     fn socket_is_private_and_existing_paths_are_never_replaced() {
         use std::os::unix::fs::{MetadataExt, PermissionsExt};
@@ -500,6 +551,20 @@ mod tests {
         std::fs::remove_file(path).unwrap();
     }
 
+    #[cfg(windows)]
+    #[test]
+    fn command_pipe_is_exclusive_and_released_on_drop() {
+        let path = test_socket_path();
+        {
+            let server = CommandServer::start(&path).unwrap();
+            assert!(CommandServer::start(&path).is_err());
+            drop(server);
+        }
+        let server = CommandServer::start(&path).expect("dropped pipe can be rebound");
+        drop(server);
+        assert!(CommandServer::start("C:\\temp\\naive.sock").is_err());
+    }
+
     /// Leave at `path` what a crashed engine leaves behind: a socket file that
     /// nothing listens on. The socket is bound but never listens, so it
     /// refuses connections for as long as any process holds it. Dropping a
@@ -507,6 +572,7 @@ mod tests {
     /// the same moment (`posix_spawnp` tries every `PATH` entry) briefly holds
     /// a copy of every open descriptor, so the dropped listener can still
     /// accept, and the server rightly refuses to replace a live socket.
+    #[cfg(unix)]
     fn leave_stale_socket(path: &str) {
         use std::os::fd::{AsRawFd, FromRawFd, OwnedFd};
         use std::os::unix::ffi::OsStrExt;
@@ -534,6 +600,7 @@ mod tests {
         assert_eq!(bound, 0, "bind: {}", std::io::Error::last_os_error());
     }
 
+    #[cfg(unix)]
     #[test]
     fn stale_socket_from_a_crashed_engine_is_replaced() {
         use std::os::unix::fs::FileTypeExt;
@@ -557,11 +624,10 @@ mod tests {
 
     #[test]
     fn one_pending_command_does_not_block_other_clients() {
-        use std::io::{BufRead, BufReader, Write};
-        use std::os::unix::net::UnixStream;
+        use std::io::Write;
         let path = test_socket_path();
         let server = CommandServer::start(&path).unwrap();
-        let mut pending_client = UnixStream::connect(&path).unwrap();
+        let mut pending_client = connect_command_endpoint(&path);
         pending_client
             .write_all(b"{\"cmd\":\"list_entities\"}\n")
             .unwrap();
@@ -576,13 +642,9 @@ mod tests {
             );
             std::thread::sleep(std::time::Duration::from_millis(1));
         };
-        let mut other = UnixStream::connect(&path).unwrap();
-        other
-            .set_read_timeout(Some(std::time::Duration::from_secs(1)))
-            .unwrap();
+        let mut other = connect_command_endpoint(&path);
         other.write_all(b"{\"cmd\":\"not_a_command\"}\n").unwrap();
-        let mut line = String::new();
-        BufReader::new(other).read_line(&mut line).unwrap();
+        let line = read_command_line(other);
         assert_eq!(
             serde_json::from_str::<Value>(&line).unwrap()["status"],
             "error"
@@ -592,16 +654,12 @@ mod tests {
 
     #[test]
     fn oversized_command_is_rejected_before_queueing() {
-        use std::io::{BufRead, BufReader, Write};
+        use std::io::Write;
         let path = test_socket_path();
         let server = CommandServer::start(&path).unwrap();
-        let mut stream = std::os::unix::net::UnixStream::connect(&path).unwrap();
-        stream
-            .set_read_timeout(Some(std::time::Duration::from_secs(2)))
-            .unwrap();
+        let mut stream = connect_command_endpoint(&path);
         stream.write_all(&vec![b'x'; 1024 * 1024 + 1]).unwrap();
-        let mut line = String::new();
-        BufReader::new(stream).read_line(&mut line).unwrap();
+        let line = read_command_line(stream);
         assert_eq!(
             serde_json::from_str::<Value>(&line).unwrap()["status"],
             "error"

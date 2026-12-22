@@ -56,7 +56,7 @@ AI-native game engine — create worlds with YAML, Lua, and natural language.
 | `crates/naive-client/src/gpu_timer.rs` | GPU time per render and compute pass from timestamp queries, read back asynchronously; behind the `gpu_timings` and `benchmark` commands and the render debug overlay |
 | `crates/naive-sim/src/swarm_api.rs` | The `swarm` Lua table (spawn, damage spheres and lines, targets, counts) and the `SwarmBus` carrying requests to swarms and reports back; `sim::process_swarm_reports` turns reports into target damage and `swarm.kills` / `swarm.hit` / `swarm.cleared` events |
 | `crates/naive-client/src/debug_draw.rs` | Wireframe physics collider visualization (toggle: H key) |
-| `crates/naive-client/src/command.rs` | Command socket — newline-delimited JSON over a Unix domain socket (default `/tmp/naive-runtime.sock`); `naive_mcp` bridges it to MCP |
+| `crates/naive-client/src/command.rs` | Command socket — newline-delimited JSON over a Unix domain socket (default `/tmp/naive-runtime.sock`) or a Windows named pipe (default `\\.\pipe\naive-runtime`); `naive_mcp` bridges it to MCP |
 | `crates/naive-sim/src/project_path.rs` | Project-relative path confinement, symlink validation and glTF external-resource validation |
 | `crates/naive-sim/src/test_runner.rs` | Headless test runner for `naive test` CLI command |
 | `crates/naive-client/src/test_execution.rs` | Shared CLI/editor test subprocess protocol, hard deadlines, bounded output and background admission |

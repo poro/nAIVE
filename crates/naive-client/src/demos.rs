@@ -763,7 +763,7 @@ pub fn run_demo(selector: Option<&str>) -> Option<CliArgs> {
         scene: Some(format!("scenes/{}", demo.scene_filename)),
         pipeline: Some("pipelines/render.yaml".to_string()),
         project: project_root.to_string_lossy().to_string(),
-        socket: "/tmp/naive-runtime.sock".to_string(),
+        socket: naive_core::command::DEFAULT_COMMAND_ENDPOINT.to_string(),
         hud: false,
         editor_mode: false,
     })
