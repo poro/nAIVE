@@ -10,6 +10,10 @@ pub fn create_project(name: &str) -> Result<(), String> {
         return Err(format!("Directory '{}' already exists", name));
     }
 
+    let project_name = project_name(root)?;
+    let yaml_name = yaml_scalar(&project_name)?;
+    let yaml_scene_name = yaml_scalar(&format!("{project_name} — Main Scene"))?;
+
     println!("Creating nAIVE project: {}", name);
 
     // Create directory tree
@@ -42,7 +46,7 @@ pub fn create_project(name: &str) -> Result<(), String> {
     write_file(
         &root.join("naive.yaml"),
         &format!(
-            r#"name: "{name}"
+            r#"name: {yaml_name}
 version: "0.1.0"
 engine: "naive-runtime"
 default_scene: "scenes/main.yaml"
@@ -67,7 +71,7 @@ dev_log:
     write_file(
         &root.join("CLAUDE.md"),
         &format!(
-            r#"# {name} — nAIVE Game Project
+            r#"# {project_name} — nAIVE Game Project
 
 This is a game built with the nAIVE engine. Games are NOT Rust projects — they are
 YAML scenes + Lua scripts + assets, run by the `naive` binary.
@@ -649,7 +653,7 @@ improving the nAIVE engine.
     write_file(
         &root.join("scenes/main.yaml"),
         &format!(
-            r#"name: "{name} — Main Scene"
+            r#"name: {yaml_scene_name}
 settings:
   ambient_light: [0.3, 0.3, 0.35]
   gravity: [0, -9.81, 0]
@@ -884,11 +888,11 @@ passes:
     write_file(
         &root.join("docs/PRD.md"),
         &format!(
-            r#"# {name} — Product Requirements Document
+            r#"# {project_name} — Product Requirements Document
 
 ## 1. Overview
 
-**Project:** {name}
+**Project:** {project_name}
 **Engine:** nAIVE (AI-native game engine)
 **Version:** 0.1.0
 
@@ -968,7 +972,7 @@ passes:
     write_file(
         &root.join("docs/GDD.md"),
         &format!(
-            r#"# {name} — Game Design Document
+            r#"# {project_name} — Game Design Document
 
 ## 1. Concept
 
@@ -1096,7 +1100,7 @@ end
     write_file(
         &root.join("dev.log"),
         &format!(
-            r#"# Dev Log — {name}
+            r#"# Dev Log — {project_name}
 
 ## Engine Version
 nAIVE v{engine_version}
@@ -1165,4 +1169,73 @@ Notes:
 
 fn write_file(path: &Path, contents: &str) -> Result<(), String> {
     fs::write(path, contents).map_err(|e| format!("Failed to write {}: {}", path.display(), e))
+}
+
+/// The project name is the directory basename, so `naive init C:\games\demo`
+/// stores `demo` rather than a path full of YAML-sensitive backslashes.
+fn project_name(root: &Path) -> Result<String, String> {
+    root.file_name()
+        .and_then(|name| name.to_str())
+        .filter(|name| !name.is_empty())
+        .map(str::to_owned)
+        .ok_or_else(|| format!("Project path '{}' has no directory name", root.display()))
+}
+
+/// Encode a string as a YAML scalar so `\U` in a Windows path cannot start a
+/// Unicode escape inside a double-quoted value.
+fn yaml_scalar(value: &str) -> Result<String, String> {
+    let encoded = serde_norway::to_string(&value)
+        .map_err(|error| format!("Failed to encode YAML string: {error}"))?;
+    Ok(encoded.trim_end_matches(['\r', '\n']).to_string())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::fs;
+
+    fn temp_dir(label: &str) -> std::path::PathBuf {
+        let dir = std::env::temp_dir().join(format!(
+            "naive-init-{label}-{}-{}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap()
+                .as_nanos()
+        ));
+        fs::create_dir_all(&dir).unwrap();
+        dir
+    }
+
+    #[test]
+    fn init_writes_a_parseable_name_for_a_windows_style_path_with_backslash_u() {
+        let parent = temp_dir("backslash-u");
+        // `\U` is a YAML Unicode escape. Windows temp paths such as
+        // `C:\Users\...` contain it. On Unix, put `\U` in the directory name
+        // itself so the same escape is covered without a Windows filesystem.
+        let generated = if cfg!(windows) {
+            parent.join(r"foo\Users\game")
+        } else {
+            parent.join(r"C:\Users\game")
+        };
+        let generated_path = generated.to_str().unwrap();
+        assert!(
+            generated_path.contains(r"\U"),
+            "test path should contain the YAML escape that broke Windows init: {generated_path}"
+        );
+        create_project(generated_path).unwrap();
+
+        let config = crate::project_config::load_config(&generated.join("naive.yaml")).unwrap();
+        let expected = generated.file_name().unwrap().to_str().unwrap();
+        assert_eq!(config.name, expected);
+
+        let scene = fs::read_to_string(generated.join("scenes/main.yaml")).unwrap();
+        let parsed: serde_norway::Value = serde_norway::from_str(&scene).unwrap();
+        assert_eq!(
+            parsed.get("name").and_then(|value| value.as_str()),
+            Some(format!("{expected} — Main Scene").as_str())
+        );
+
+        fs::remove_dir_all(parent).unwrap();
+    }
 }
