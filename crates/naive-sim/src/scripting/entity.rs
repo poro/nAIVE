@@ -1,6 +1,6 @@
 //! Lua entity API registration.
 
-use super::{ScriptRuntime, SharedPhysicsWorld, SharedSceneWorld};
+use super::{ScriptRuntime, SharedEntityCommandQueue, SharedPhysicsWorld, SharedSceneWorld};
 use crate::components::{EntityId, Health, MaterialOverride, PointLight, Tags, Transform};
 use mlua::prelude::*;
 
@@ -10,6 +10,7 @@ impl ScriptRuntime {
         &self,
         scene_world: SharedSceneWorld,
         physics_world: SharedPhysicsWorld,
+        cmd_queue: SharedEntityCommandQueue,
     ) -> Result<(), String> {
         let globals = self.lua.globals();
         let entity_table = self.lua.create_table().map_err(|e| e.to_string())?;
@@ -44,35 +45,25 @@ impl ScriptRuntime {
         // and fixed bodies are teleported.
         let sw = scene_world.clone();
         let pw = physics_world.clone();
+        let cmd = cmd_queue.clone();
         let set_pos_fn = self
             .lua
             .create_function(move |_, (id, x, y, z): (String, f32, f32, f32)| {
-                let sw = sw.borrow_mut();
-                let new_pos = glam::Vec3::new(x, y, z);
-                if let Some(&entity) = sw.entity_registry.get(&id) {
-                    if let Ok(mut transform) = sw.world.get::<&mut Transform>(entity) {
-                        transform.position = new_pos;
-                        transform.dirty = true;
-                    }
-                    if let Ok(rb) = sw.world.get::<&crate::physics::RigidBody>(entity) {
-                        let rb_handle = rb.handle;
-                        let kinematic = rb.body_type == crate::physics::PhysicsBodyType::Kinematic;
-                        drop(rb);
-                        let mut pw = pw.borrow_mut();
-                        if let Some(body) = pw.rigid_body_set.get_mut(rb_handle) {
-                            let translation = crate::physics::to_rapier_vec(new_pos);
-                            if kinematic {
-                                // Keep any rotation set_rotation queued this frame.
-                                let pose = rapier3d::math::Pose::from_parts(
-                                    translation,
-                                    body.next_position().rotation,
-                                );
-                                body.set_next_kinematic_position(pose);
-                            } else {
-                                body.set_translation(translation, true);
-                            }
-                        }
-                    }
+                let mut sw = sw.borrow_mut();
+                if sw.entity_registry.contains_key(&id) {
+                    crate::world::apply_position(
+                        &mut sw,
+                        Some(&mut pw.borrow_mut()),
+                        &id,
+                        glam::Vec3::new(x, y, z),
+                    );
+                } else {
+                    cmd.borrow_mut().transform_updates.push(
+                        crate::world::TransformUpdate::Position {
+                            id,
+                            position: [x, y, z],
+                        },
+                    );
                 }
                 Ok(())
             })
@@ -121,32 +112,25 @@ impl ScriptRuntime {
         // entity.set_rotation(entity_string_id, pitch_deg, yaw_deg, roll_deg)
         let sw = scene_world.clone();
         let pw = physics_world.clone();
+        let cmd = cmd_queue.clone();
         let set_rot_fn = self
             .lua
             .create_function(move |_, (id, pitch, yaw, roll): (String, f32, f32, f32)| {
-                let sw = sw.borrow_mut();
-                let new_rot = crate::world::euler_degrees_to_quat([pitch, yaw, roll]);
-                if let Some(&entity) = sw.entity_registry.get(&id) {
-                    if let Ok(mut transform) = sw.world.get::<&mut Transform>(entity) {
-                        transform.rotation = new_rot;
-                        transform.dirty = true;
-                    }
-                    // Sync rotation to physics for kinematic bodies
-                    if let Ok(rb) = sw.world.get::<&crate::physics::RigidBody>(entity) {
-                        if rb.body_type == crate::physics::PhysicsBodyType::Kinematic {
-                            let rb_handle = rb.handle;
-                            drop(rb);
-                            let mut pw = pw.borrow_mut();
-                            if let Some(body) = pw.rigid_body_set.get_mut(rb_handle) {
-                                // Keep any position set_position queued this frame.
-                                let pose = rapier3d::math::Pose::from_parts(
-                                    body.next_position().translation,
-                                    crate::physics::to_rapier_rot(new_rot.normalize()),
-                                );
-                                body.set_next_kinematic_position(pose);
-                            }
-                        }
-                    }
+                let mut sw = sw.borrow_mut();
+                if sw.entity_registry.contains_key(&id) {
+                    crate::world::apply_rotation(
+                        &mut sw,
+                        Some(&mut pw.borrow_mut()),
+                        &id,
+                        [pitch, yaw, roll],
+                    );
+                } else {
+                    cmd.borrow_mut().transform_updates.push(
+                        crate::world::TransformUpdate::Rotation {
+                            id,
+                            euler_degrees: [pitch, yaw, roll],
+                        },
+                    );
                 }
                 Ok(())
             })

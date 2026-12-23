@@ -277,7 +277,11 @@ impl Engine {
 
         // Register entity manipulation API
         if let (Some(sw), Some(pw)) = (&self.scene_world, &self.physics_world) {
-            if let Err(e) = script_runtime.register_entity_api(sw.clone(), pw.clone()) {
+            if let Err(e) = script_runtime.register_entity_api(
+                sw.clone(),
+                pw.clone(),
+                self.entity_commands.clone(),
+            ) {
                 tracing::error!("Failed to register entity API: {}", e);
             }
             // Entity command API (spawn, destroy, scale, visibility, pooling)
@@ -1551,19 +1555,16 @@ impl Engine {
             }
         }
 
-        // Process scale updates
-        let scale_updates: Vec<_> =
-            std::mem::take(&mut self.entity_commands.borrow_mut().scale_updates);
-        for (id, scale) in scale_updates {
-            if let Some(scene_world) = &self.scene_world {
-                let scene_world = scene_world.borrow_mut();
-                if let Some(&entity) = scene_world.entity_registry.get(&id) {
-                    if let Ok(mut transform) = scene_world.world.get::<&mut Transform>(entity) {
-                        transform.scale = glam::Vec3::from(scale);
-                        transform.dirty = true;
-                    }
-                }
-            }
+        // Transforms set on entities that spawn earlier in this same pass.
+        let transform_updates: Vec<_> =
+            std::mem::take(&mut self.entity_commands.borrow_mut().transform_updates);
+        if let Some(scene_world) = &self.scene_world {
+            let mut physics = self.physics_world.as_ref().map(|world| world.borrow_mut());
+            crate::world::apply_queued_transforms(
+                &mut scene_world.borrow_mut(),
+                physics.as_deref_mut(),
+                transform_updates,
+            );
         }
 
         // Process visibility updates

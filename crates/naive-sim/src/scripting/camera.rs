@@ -67,16 +67,19 @@ impl ScriptRuntime {
                     .map_err(|e| e.to_string())?,
             )
             .map_err(|e| e.to_string())?;
+        let ray_view = view.clone();
         table
             .set(
                 "screen_to_ray",
                 self.lua
                     .create_function(move |_, (x, y): (f32, f32)| {
-                        let (origin, direction) = view()?.screen_to_ray(x, y).ok_or_else(|| {
-                            LuaError::RuntimeError(
-                                "camera screen_to_ray cannot unproject these coordinates".into(),
-                            )
-                        })?;
+                        let (origin, direction) =
+                            ray_view()?.screen_to_ray(x, y).ok_or_else(|| {
+                                LuaError::RuntimeError(
+                                    "camera screen_to_ray cannot unproject these coordinates"
+                                        .into(),
+                                )
+                            })?;
                         Ok((
                             origin.x,
                             origin.y,
@@ -84,6 +87,39 @@ impl ScriptRuntime {
                             direction.x,
                             direction.y,
                             direction.z,
+                        ))
+                    })
+                    .map_err(|e| e.to_string())?,
+            )
+            .map_err(|e| e.to_string())?;
+        // camera.forward() -> fx, fy, fz: the main camera's look direction.
+        let forward_view = view.clone();
+        table
+            .set(
+                "forward",
+                self.lua
+                    .create_function(move |_, ()| {
+                        let view = forward_view()?;
+                        let forward = view.transform.rotation * glam::Vec3::NEG_Z;
+                        Ok((forward.x, forward.y, forward.z))
+                    })
+                    .map_err(|e| e.to_string())?,
+            )
+            .map_err(|e| e.to_string())?;
+        // camera.orientation() -> pitch_deg, yaw_deg, roll_deg
+        let orientation_view = view;
+        table
+            .set(
+                "orientation",
+                self.lua
+                    .create_function(move |_, ()| {
+                        let view = orientation_view()?;
+                        let (yaw_rad, pitch_rad, roll_rad) =
+                            view.transform.rotation.to_euler(glam::EulerRot::YXZ);
+                        Ok((
+                            pitch_rad.to_degrees(),
+                            yaw_rad.to_degrees(),
+                            roll_rad.to_degrees(),
                         ))
                     })
                     .map_err(|e| e.to_string())?,

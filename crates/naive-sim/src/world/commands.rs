@@ -9,12 +9,24 @@ pub enum PoolOp {
     Release(String),
 }
 
+/// A transform a script set on an entity that was not in the world yet,
+/// typically because `entity.spawn` in the same frame is still queued.
+#[derive(Clone, Debug, PartialEq)]
+pub enum TransformUpdate {
+    Position { id: String, position: [f32; 3] },
+    Rotation { id: String, euler_degrees: [f32; 3] },
+    Scale { id: String, scale: [f32; 3] },
+}
+
 /// Deferred entity commands from Lua scripts, processed each frame.
 #[derive(Default)]
 pub struct EntityCommandQueue {
     pub spawns: Vec<SpawnCommand>,
     pub destroys: Vec<String>,
-    pub scale_updates: Vec<(String, [f32; 3])>,
+    /// Position, rotation and scale set on entities that did not exist yet.
+    /// Applied after this frame's spawns so `entity.spawn` followed by
+    /// `entity.set_rotation` (and the other setters) lands on the new entity.
+    pub transform_updates: Vec<TransformUpdate>,
     pub visibility_updates: Vec<(String, bool)>,
     pub projectile_spawns: Vec<ProjectileSpawnCommand>,
     pub projectile_counter: u64,
@@ -63,6 +75,10 @@ pub struct SpawnCommand {
     pub scale: [f32; 3],
     pub collider: Option<SpawnColliderSpec>,
     pub rigid_body: Option<String>,
+    /// Mass of a spawned dynamic body. Ignored when `rigid_body` is none.
+    pub mass: f32,
+    /// Continuous collision detection for a spawned dynamic body.
+    pub ccd: bool,
     pub script: Option<String>,
 }
 
@@ -102,8 +118,8 @@ impl SpawnCommand {
                     .as_ref()
                     .map(|body_type| crate::scene::RigidBodyDef {
                         body_type: body_type.clone(),
-                        mass: 1.0,
-                        ccd: false,
+                        mass: self.mass,
+                        ccd: self.ccd,
                     }),
                 script: self.script.as_ref().map(|source| crate::scene::ScriptDef {
                     source: source.clone(),
@@ -160,7 +176,7 @@ impl EntityCommandQueue {
     pub fn clear(&mut self) {
         self.spawns.clear();
         self.destroys.clear();
-        self.scale_updates.clear();
+        self.transform_updates.clear();
         self.visibility_updates.clear();
         self.projectile_spawns.clear();
         self.dynamic_spawns.clear();
@@ -204,6 +220,8 @@ mod tests {
             scale: [1.; 3],
             collider: None,
             rigid_body: None,
+            mass: 1.0,
+            ccd: false,
             script: None,
         }
     }

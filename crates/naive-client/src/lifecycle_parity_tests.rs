@@ -192,8 +192,9 @@ fn native_lifecycle_matches_headless_runner() {
     let particles = Rc::new(RefCell::new(ParticleSystem::new()));
     let mut runtime = ScriptRuntime::new();
     runtime.register_api().unwrap();
+    let commands = Rc::new(RefCell::new(EntityCommandQueue::new()));
     runtime
-        .register_entity_api(world.clone(), physics.clone())
+        .register_entity_api(world.clone(), physics.clone(), commands.clone())
         .unwrap();
     runtime
         .register_physics_api(physics.clone(), world.clone())
@@ -201,7 +202,7 @@ fn native_lifecycle_matches_headless_runner() {
     runtime
         .register_entity_command_api(
             world.clone(),
-            Rc::new(RefCell::new(EntityCommandQueue::new())),
+            commands,
             Rc::new(RefCell::new(EntityPoolManager::new())),
         )
         .unwrap();

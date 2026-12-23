@@ -346,7 +346,7 @@ impl SwarmCore {
             0.0,
         ];
 
-        let (spawns, volumes) = bus.take_orders(&self.id, self.step);
+        let (spawns, volumes) = bus.take_orders(&self.id, self.step, dt);
         let mut requested = 0u32;
         for (slot, order) in params.spawns.iter_mut().zip(&spawns) {
             *slot = SpawnRequest {

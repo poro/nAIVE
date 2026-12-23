@@ -108,7 +108,11 @@ impl EnginePhases {
         self.runtime = ScriptRuntime::new();
         self.runtime.register_api().unwrap();
         self.runtime
-            .register_entity_api(self.world.clone(), self.physics.clone())
+            .register_entity_api(
+                self.world.clone(),
+                self.physics.clone(),
+                self.commands.clone(),
+            )
             .unwrap();
         self.runtime
             .register_physics_api(self.physics.clone(), self.world.clone())

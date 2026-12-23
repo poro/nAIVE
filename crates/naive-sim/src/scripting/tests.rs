@@ -690,7 +690,9 @@ fn same_frame_pool_expansion_reserves_unique_ids() {
     let physics = Rc::new(RefCell::new(PhysicsWorld::new(glam::Vec3::ZERO)));
     let commands = Rc::new(RefCell::new(EntityCommandQueue::default()));
     let pools = Rc::new(RefCell::new(EntityPoolManager::new()));
-    runtime.register_entity_api(world.clone(), physics).unwrap();
+    runtime
+        .register_entity_api(world.clone(), physics, commands.clone())
+        .unwrap();
     runtime
         .register_entity_command_api(world.clone(), commands.clone(), pools.clone())
         .unwrap();

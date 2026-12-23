@@ -43,6 +43,8 @@ impl ScriptRuntime {
                         scale: [sx, sy, sz],
                         collider: None,
                         rigid_body: None,
+                        mass: 1.0,
+                        ccd: false,
                         script: None,
                     });
                     Ok(())
@@ -55,8 +57,10 @@ impl ScriptRuntime {
 
         // entity.spawn_ex(config_table) — spawn with optional collider, rigid_body, and script
         // config_table: { id, mesh, material, position={x,y,z}, scale={x,y,z},
-        //   collider={shape, half_extents, radius, is_trigger, restitution, friction},
-        //   rigid_body="dynamic"|"fixed"|"kinematic", script="logic/foo.lua" }
+        //   collider={shape, half_extents, radius, is_trigger, restitution, friction, mass, ccd},
+        //   rigid_body="dynamic"|"fixed"|"kinematic"
+        //     or { type="dynamic", mass=1, ccd=false },
+        //   mass, ccd, script="logic/foo.lua" }
         let cmd = cmd_queue.clone();
         let spawn_ex_fn = self
             .lua
@@ -99,28 +103,28 @@ impl ScriptRuntime {
                     ]
                 };
 
-                let collider = if let Ok(col_tbl) = tbl.get::<LuaTable>("collider") {
-                    Some(crate::world::SpawnColliderSpec {
-                        shape: col_tbl
-                            .get::<String>("shape")
-                            .unwrap_or_else(|_| "sphere".to_string()),
-                        half_extents: col_tbl.get::<LuaTable>("half_extents").ok().map(|t| {
-                            [
-                                t.get::<f32>(1).unwrap_or(0.5),
-                                t.get::<f32>(2).unwrap_or(0.5),
-                                t.get::<f32>(3).unwrap_or(0.5),
-                            ]
-                        }),
-                        radius: col_tbl.get::<f32>("radius").ok(),
-                        is_trigger: col_tbl.get::<bool>("is_trigger").unwrap_or(false),
-                        restitution: col_tbl.get::<f32>("restitution").unwrap_or(0.3),
-                        friction: col_tbl.get::<f32>("friction").unwrap_or(0.5),
-                    })
-                } else {
-                    None
-                };
+                let collider_tbl = tbl.get::<LuaTable>("collider").ok();
+                let collider =
+                    collider_tbl
+                        .as_ref()
+                        .map(|col_tbl| crate::world::SpawnColliderSpec {
+                            shape: col_tbl
+                                .get::<String>("shape")
+                                .unwrap_or_else(|_| "sphere".to_string()),
+                            half_extents: col_tbl.get::<LuaTable>("half_extents").ok().map(|t| {
+                                [
+                                    t.get::<f32>(1).unwrap_or(0.5),
+                                    t.get::<f32>(2).unwrap_or(0.5),
+                                    t.get::<f32>(3).unwrap_or(0.5),
+                                ]
+                            }),
+                            radius: col_tbl.get::<f32>("radius").ok(),
+                            is_trigger: col_tbl.get::<bool>("is_trigger").unwrap_or(false),
+                            restitution: col_tbl.get::<f32>("restitution").unwrap_or(0.3),
+                            friction: col_tbl.get::<f32>("friction").unwrap_or(0.5),
+                        });
 
-                let rigid_body: Option<String> = tbl.get("rigid_body").ok();
+                let (rigid_body, mass, ccd) = spawn_ex_body(&tbl, collider_tbl.as_ref());
                 let script: Option<String> = tbl.get("script").ok();
 
                 let mut cmd = cmd.borrow_mut();
@@ -132,6 +136,8 @@ impl ScriptRuntime {
                     scale,
                     collider,
                     rigid_body,
+                    mass,
+                    ccd,
                     script,
                 });
                 Ok(())
@@ -176,15 +182,20 @@ impl ScriptRuntime {
 
         // entity.set_scale(id, sx, sy, sz)
         let sw = scene_world.clone();
+        let cmd = cmd_queue.clone();
         let set_scale_fn = self
             .lua
             .create_function(move |_, (id, sx, sy, sz): (String, f32, f32, f32)| {
-                let sw = sw.borrow_mut();
-                if let Some(&entity) = sw.entity_registry.get(&id) {
-                    if let Ok(mut transform) = sw.world.get::<&mut Transform>(entity) {
-                        transform.scale = glam::Vec3::new(sx, sy, sz);
-                        transform.dirty = true;
-                    }
+                let mut sw = sw.borrow_mut();
+                if sw.entity_registry.contains_key(&id) {
+                    crate::world::apply_scale(&mut sw, &id, glam::Vec3::new(sx, sy, sz));
+                } else {
+                    cmd.borrow_mut()
+                        .transform_updates
+                        .push(crate::world::TransformUpdate::Scale {
+                            id,
+                            scale: [sx, sy, sz],
+                        });
                 }
                 Ok(())
             })
@@ -399,6 +410,8 @@ impl ScriptRuntime {
                             scale: [1.0, 1.0, 1.0],
                             collider: None,
                             rigid_body: None,
+                            mass: 1.0,
+                            ccd: false,
                             script: None,
                         });
                     }
@@ -451,6 +464,8 @@ impl ScriptRuntime {
                             scale: [1.0, 1.0, 1.0],
                             collider: None,
                             rigid_body: None,
+                            mass: 1.0,
+                            ccd: false,
                             script: None,
                         });
                         Ok(Some(entity_id))
@@ -508,5 +523,57 @@ impl ScriptRuntime {
             .map_err(|e| e.to_string())?;
 
         Ok(())
+    }
+}
+
+/// Body type, mass and CCD from `spawn_ex`. `rigid_body` may be a type string
+/// (existing callers) or a table `{ type, mass, ccd }`. Mass and CCD also
+/// fall back to the same keys on the collider table or the config itself.
+fn spawn_ex_body(tbl: &LuaTable, collider: Option<&LuaTable>) -> (Option<String>, f32, bool) {
+    let mut mass = optional_f32(tbl, "mass");
+    let mut ccd = optional_bool(tbl, "ccd");
+
+    let body_type = match tbl.get::<LuaValue>("rigid_body") {
+        Ok(LuaValue::String(name)) => Some(name.to_string_lossy()),
+        Ok(LuaValue::Table(body)) => {
+            if let Some(value) = optional_f32(&body, "mass") {
+                mass = Some(value);
+            }
+            if let Some(value) = optional_bool(&body, "ccd") {
+                ccd = Some(value);
+            }
+            Some(
+                body.get::<String>("type")
+                    .or_else(|_| body.get::<String>("body_type"))
+                    .unwrap_or_else(|_| "dynamic".to_string()),
+            )
+        }
+        _ => None,
+    };
+
+    if let Some(col) = collider {
+        if mass.is_none() {
+            mass = optional_f32(col, "mass");
+        }
+        if ccd.is_none() {
+            ccd = optional_bool(col, "ccd");
+        }
+    }
+
+    (body_type, mass.unwrap_or(1.0), ccd.unwrap_or(false))
+}
+
+fn optional_f32(tbl: &LuaTable, key: &str) -> Option<f32> {
+    match tbl.get::<LuaValue>(key).ok()? {
+        LuaValue::Number(value) => Some(value as f32),
+        LuaValue::Integer(value) => Some(value as f32),
+        _ => None,
+    }
+}
+
+fn optional_bool(tbl: &LuaTable, key: &str) -> Option<bool> {
+    match tbl.get::<LuaValue>(key).ok()? {
+        LuaValue::Boolean(value) => Some(value),
+        _ => None,
     }
 }

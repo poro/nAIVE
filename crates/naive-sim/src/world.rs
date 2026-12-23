@@ -4,10 +4,11 @@ mod commands;
 mod construction;
 mod pools;
 mod spawning;
+mod transforms;
 
 pub use commands::{
     DynamicSpawnCommand, EntityCommandQueue, MeshCreateCommand, PoolOp, ProjectileSpawnCommand,
-    SpawnColliderSpec, SpawnCommand, TextureSwapCommand,
+    SpawnColliderSpec, SpawnCommand, TextureSwapCommand, TransformUpdate,
 };
 pub use construction::{preflight_scene, spawn_entity_with_resolver, SpawnAssetResolver};
 pub use pools::EntityPoolManager;
@@ -17,6 +18,9 @@ pub use spawning::{
 };
 #[cfg(any(test, feature = "test-support"))]
 pub use spawning::{spawn_all_entities_headless, spawn_entity_headless};
+pub use transforms::{
+    apply_position, apply_queued_transforms, apply_rotation, apply_scale, apply_transform_update,
+};
 
 use std::collections::HashMap;
 

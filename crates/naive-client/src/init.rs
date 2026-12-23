@@ -253,6 +253,7 @@ entity.spawn_ex({{
     position = {{0, 5, 0}},
     scale = {{1, 1, 1}},
     rigid_body = "dynamic",                -- "dynamic", "fixed", or "kinematic"
+    -- rigid_body = {{ type = "dynamic", mass = 25, ccd = true }},
     collider = {{
         shape = "cuboid",                   -- "sphere", "cuboid", "capsule"
         half_extents = {{0.5, 0.5, 0.5}},  -- for cuboid
@@ -260,6 +261,7 @@ entity.spawn_ex({{
         restitution = 0.3,
         friction = 0.5,
         is_trigger = false,
+        -- mass = 25, ccd = true,           -- also accepted here
     }},
     script = "logic/crate.lua",            -- optional script attachment
 }})

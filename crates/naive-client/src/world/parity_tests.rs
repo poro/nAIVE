@@ -713,7 +713,11 @@ fn lifecycle_trace(mut assets: impl SpawnAssetResolver, root: &Path) -> Value {
     let mut runtime = ScriptRuntime::new();
     runtime.register_api().unwrap();
     runtime
-        .register_entity_api(scene.clone(), physics.clone())
+        .register_entity_api(
+            scene.clone(),
+            physics.clone(),
+            Rc::new(RefCell::new(naive_sim::world::EntityCommandQueue::new())),
+        )
         .unwrap();
     let mut definition = plane_actor();
     let mut trace = Vec::new();
