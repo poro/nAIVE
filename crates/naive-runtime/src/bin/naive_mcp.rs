@@ -1,18 +1,19 @@
 //! MCP (Model Context Protocol) server binary for nAIVE engine.
 //!
-//! Bridges JSON-RPC 2.0 over stdin/stdout to the engine's Unix domain socket.
+//! Bridges JSON-RPC 2.0 over stdin/stdout to the engine's local command
+//! endpoint: a Unix domain socket on Unix, a named pipe on Windows.
 //! Usage: naive_mcp [socket_path]
-//! Default socket: /tmp/naive-runtime.sock
+//! Default: `/tmp/naive-runtime.sock` on Unix, `\\.\pipe\naive-runtime` on Windows.
 
-use std::io::{self, BufRead, BufReader, Write};
-use std::os::unix::net::UnixStream;
+use std::io::{self, BufRead, BufReader, Read, Write};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
+use std::time::Duration;
 
-use naive_core::command::{Command, CommandRequest, CommandResponse};
+use naive_core::command::{Command, CommandRequest, CommandResponse, DEFAULT_COMMAND_ENDPOINT};
 use serde_json::{json, Value};
 
-const DEFAULT_SOCKET: &str = "/tmp/naive-runtime.sock";
+const DEFAULT_SOCKET: &str = DEFAULT_COMMAND_ENDPOINT;
 const PROTOCOL_VERSION: &str = "2024-11-05";
 
 struct TestRequestGuard(Arc<AtomicBool>);
@@ -187,15 +188,7 @@ fn handle_tools_call(id: Option<Value>, request: &Value, socket_path: &str) -> V
 
 fn send_command(socket_path: &str, command: &CommandRequest) -> Result<CommandResponse, String> {
     let response_timeout = command.validate()?.response_timeout();
-    let mut stream = UnixStream::connect(socket_path)
-        .map_err(|e| format!("Cannot connect to {}: {}", socket_path, e))?;
-    stream
-        .set_read_timeout(Some(response_timeout))
-        .map_err(|e| format!("set_read_timeout: {}", e))?;
-
-    stream
-        .set_write_timeout(Some(std::time::Duration::from_secs(5)))
-        .map_err(|e| format!("set_write_timeout: {}", e))?;
+    let mut stream = connect_command_endpoint(socket_path, response_timeout)?;
 
     let cmd_json = serde_json::to_string(command).map_err(|e| format!("serialize: {}", e))?;
 
@@ -207,13 +200,108 @@ fn send_command(socket_path: &str, command: &CommandRequest) -> Result<CommandRe
         .map_err(|e| format!("write newline: {}", e))?;
     stream.flush().map_err(|e| format!("flush: {}", e))?;
 
-    let mut reader = BufReader::new(&stream);
+    let mut reader = BufReader::new(&mut stream);
     let mut line = String::new();
     reader
         .read_line(&mut line)
         .map_err(|e| format!("read: {}", e))?;
 
     serde_json::from_str(&line).map_err(|e| format!("parse response: {}", e))
+}
+
+trait CommandStream: Read + Write {}
+impl<T: Read + Write> CommandStream for T {}
+
+#[cfg(unix)]
+fn connect_command_endpoint(
+    socket_path: &str,
+    response_timeout: Duration,
+) -> Result<Box<dyn CommandStream>, String> {
+    let stream = std::os::unix::net::UnixStream::connect(socket_path)
+        .map_err(|e| format!("Cannot connect to {}: {}", socket_path, e))?;
+    stream
+        .set_read_timeout(Some(response_timeout))
+        .map_err(|e| format!("set_read_timeout: {}", e))?;
+    stream
+        .set_write_timeout(Some(Duration::from_secs(5)))
+        .map_err(|e| format!("set_write_timeout: {}", e))?;
+    Ok(Box::new(stream))
+}
+
+#[cfg(windows)]
+fn connect_command_endpoint(
+    socket_path: &str,
+    response_timeout: Duration,
+) -> Result<Box<dyn CommandStream>, String> {
+    let deadline = std::time::Instant::now() + Duration::from_secs(2);
+    let file = loop {
+        match std::fs::OpenOptions::new()
+            .read(true)
+            .write(true)
+            .open(socket_path)
+        {
+            Ok(file) => break file,
+            Err(error)
+                if error.kind() == io::ErrorKind::NotFound || error.raw_os_error() == Some(231) =>
+            {
+                // 231 is ERROR_PIPE_BUSY: the server has not yet created the
+                // next instance. Retry briefly, matching a Unix connect wait.
+                if std::time::Instant::now() >= deadline {
+                    return Err(format!("Cannot connect to {}: {}", socket_path, error));
+                }
+                std::thread::sleep(Duration::from_millis(20));
+            }
+            Err(error) => {
+                return Err(format!("Cannot connect to {}: {}", socket_path, error));
+            }
+        }
+    };
+    Ok(Box::new(TimeoutFile {
+        file,
+        timeout: response_timeout,
+    }))
+}
+
+/// Named pipes opened as files have no socket timeouts, so reads wait on a
+/// worker thread and fail when the engine does not answer in time.
+#[cfg(windows)]
+struct TimeoutFile {
+    file: std::fs::File,
+    timeout: Duration,
+}
+
+#[cfg(windows)]
+impl Read for TimeoutFile {
+    fn read(&mut self, buf: &mut [u8]) -> io::Result<usize> {
+        let mut file = self.file.try_clone()?;
+        let mut tmp = vec![0u8; buf.len()];
+        let (tx, rx) = std::sync::mpsc::channel();
+        std::thread::spawn(move || {
+            let result = file.read(&mut tmp).map(|n| (n, tmp));
+            let _ = tx.send(result);
+        });
+        match rx.recv_timeout(self.timeout) {
+            Ok(Ok((n, tmp))) => {
+                buf[..n].copy_from_slice(&tmp[..n]);
+                Ok(n)
+            }
+            Ok(Err(error)) => Err(error),
+            Err(_) => Err(io::Error::new(
+                io::ErrorKind::TimedOut,
+                "command pipe read timed out",
+            )),
+        }
+    }
+}
+
+#[cfg(windows)]
+impl Write for TimeoutFile {
+    fn write(&mut self, buf: &[u8]) -> io::Result<usize> {
+        self.file.write(buf)
+    }
+    fn flush(&mut self) -> io::Result<()> {
+        self.file.flush()
+    }
 }
 
 fn json_rpc_error(id: Option<Value>, code: i32, message: &str) -> Value {

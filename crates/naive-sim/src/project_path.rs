@@ -63,7 +63,7 @@ pub fn resolve(root: &Path, relative: impl AsRef<Path>) -> Result<PathBuf, Strin
                     resolved = resolved.canonicalize().map_err(|e| {
                         format!("cannot resolve project path {}: {e}", resolved.display())
                     })?;
-                    if !resolved.starts_with(&root) {
+                    if !is_within(&root, &resolved) {
                         return Err("path resolves outside the project through a symlink".into());
                     }
                 }
@@ -93,6 +93,37 @@ pub fn resolve_with_extension(
     resolve(root, relative)
 }
 
+/// True when `path` is `root` or a descendant. Windows compares components
+/// case-insensitively because the filesystem does.
+fn is_within(root: &Path, path: &Path) -> bool {
+    #[cfg(not(windows))]
+    {
+        path.starts_with(root)
+    }
+    #[cfg(windows)]
+    {
+        let mut path_parts = path.components();
+        for root_part in root.components() {
+            match path_parts.next() {
+                Some(part) if component_eq(part, root_part) => {}
+                _ => return false,
+            }
+        }
+        true
+    }
+}
+
+#[cfg(windows)]
+fn component_eq(left: Component<'_>, right: Component<'_>) -> bool {
+    match (left, right) {
+        (Component::Prefix(a), Component::Prefix(b)) => {
+            a.as_os_str().eq_ignore_ascii_case(b.as_os_str())
+        }
+        (Component::Normal(a), Component::Normal(b)) => a.eq_ignore_ascii_case(b),
+        _ => left == right,
+    }
+}
+
 /// glTF can reference external buffers and images. Check those before the
 /// importer opens them; checking just the top-level .gltf/.glb is insufficient.
 pub fn validate_gltf_resources(root: &Path, file: &Path) -> Result<(), String> {
@@ -106,7 +137,7 @@ pub fn validate_gltf_resources(root: &Path, file: &Path) -> Result<(), String> {
         naive_core::files::normalize(root),
         naive_core::files::normalize(file),
     );
-    if !file.starts_with(&canonical_root) {
+    if !is_within(&canonical_root, &file) {
         return Err("glTF path resolves outside the project".into());
     }
     #[cfg(not(target_arch = "wasm32"))]
@@ -192,6 +223,10 @@ mod tests {
             canonical_root.join("captures/new.png")
         );
         for path in ["", ".", "..", "../outside/a", "captures/../../a", "/tmp/a"] {
+            assert!(resolve(&root, path).is_err(), "accepted {path}");
+        }
+        #[cfg(windows)]
+        for path in [r"C:\outside\a", r"\\server\share\a", r"\Windows\a"] {
             assert!(resolve(&root, path).is_err(), "accepted {path}");
         }
         #[cfg(unix)]

@@ -12,6 +12,22 @@ use serde_json::{json, Map, Value};
 pub const DEFAULT_TEST_TIMEOUT_SECONDS: u32 = 30;
 pub const MAX_TEST_TIMEOUT_SECONDS: u32 = 300;
 
+/// Default local endpoint for editor and MCP commands.
+///
+/// Unix uses a filesystem Unix-domain socket. Windows uses a named pipe, which
+/// is the local IPC primitive that stays on the machine and can be restricted
+/// to the current user.
+pub const DEFAULT_COMMAND_ENDPOINT: &str = {
+    #[cfg(windows)]
+    {
+        r"\\.\pipe\naive-runtime"
+    }
+    #[cfg(not(windows))]
+    {
+        "/tmp/naive-runtime.sock"
+    }
+};
+
 /// A hard suite deadline shared by CLI, socket and MCP validation.
 #[derive(Debug, Clone, Copy, Serialize, Deserialize)]
 #[serde(try_from = "u32", into = "u32")]

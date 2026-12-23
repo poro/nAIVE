@@ -1044,7 +1044,7 @@ mod tests {
             scene: None,
             pipeline: None,
             project: ".".to_string(),
-            socket: "/tmp/unused-naive-editor-spawn-test.sock".to_string(),
+            socket: naive_core::command::DEFAULT_COMMAND_ENDPOINT.to_string(),
             hud: false,
             editor_mode: false,
         });
@@ -1095,7 +1095,7 @@ mod tests {
             scene: None,
             pipeline: None,
             project: ".".to_string(),
-            socket: "/tmp/unused-naive-undo-test.sock".to_string(),
+            socket: naive_core::command::DEFAULT_COMMAND_ENDPOINT.to_string(),
             hud: false,
             editor_mode: false,
         });

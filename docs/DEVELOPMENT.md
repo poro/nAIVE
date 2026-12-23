@@ -17,6 +17,8 @@ cargo audit
 python3 scripts/release-smoke.py
 ```
 
+Windows uses the same Cargo commands from PowerShell. Put the Slang SDK `bin` directory on `PATH` first so `slang.dll` loads (`$env:PATH = "$(Resolve-Path vendor)\bin;$env:PATH"`). CI runs `windows-latest` for unit tests, scene tests and Clippy. The Python release smoke test still talks to a Unix domain socket and is the Linux/macOS path; on Windows, exercise the named pipe with `naive edit --socket \\.\pipe\naive-runtime` and `naive_mcp.exe`.
+
 The release smoke test builds optimized binaries without Slang, creates and bundles a fixture
 project, launches the packaged runtime, loads a scene, drives the real command
 socket, captures a PNG, and runs Lua tests. It also saves and reloads gameplay

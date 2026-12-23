@@ -2250,12 +2250,20 @@ mod slang_confinement_tests {
             "project/effects/absolute.slang",
             &format!("#include \"{}\"\n{ENTRY_POINTS}", leak.display()),
         );
-        std::os::unix::fs::symlink(&leak, dirs.project().join("effects/linked.slang")).unwrap();
-        let symlinked = dirs.write(
-            "project/effects/symlinked.slang",
-            &format!("import linked;\n{ENTRY_POINTS}"),
-        );
-        for shader in [relative, absolute, symlinked] {
+        #[cfg_attr(not(unix), allow(unused_mut))]
+        let mut shaders = vec![relative, absolute];
+        // Creating a symlink needs extra privileges on Windows, so the escape
+        // through a project-local link is covered on Unix, matching the other
+        // confinement tests.
+        #[cfg(unix)]
+        {
+            std::os::unix::fs::symlink(&leak, dirs.project().join("effects/linked.slang")).unwrap();
+            shaders.push(dirs.write(
+                "project/effects/symlinked.slang",
+                &format!("import linked;\n{ENTRY_POINTS}"),
+            ));
+        }
+        for shader in shaders {
             let error = compile_slang_to_wgsl(&shader, &dirs.project()).unwrap_err();
             assert!(
                 format!("{error:?}").contains("outside the project"),

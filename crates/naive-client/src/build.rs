@@ -6,9 +6,9 @@
 //! compiled to WGSL here instead, at build time, and written next to their
 //! source as `<name>.slang.wgsl`, which the player loads.
 //!
-//! On macOS the bundle is `dist/<name>.app`; on Linux it is a directory,
-//! `dist/<name>-linux`. Either way, starting the player with no arguments runs
-//! the game packaged beside it.
+//! On macOS the bundle is `dist/<name>.app`; on Linux and Windows it is a
+//! directory, `dist/<name>-linux` or `dist/<name>-windows`. Either way,
+//! starting the player with no arguments runs the game packaged beside it.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
@@ -32,7 +32,7 @@ const CONTENT_DIRS: &[&str] = &[
 ];
 
 /// Directory holding the game's content inside a bundle: `Contents/Resources/game`
-/// in a macOS app, `game` next to the binary on Linux.
+/// in a macOS app, `game` next to the binary on Linux and Windows.
 pub const GAME_DIR: &str = "game";
 
 pub fn bundle_project(
@@ -63,7 +63,7 @@ pub fn bundle_project(
 /// executable itself when it was built without Slang and so needs no SDK.
 fn player_binary() -> Result<PathBuf, String> {
     let exe = std::env::current_exe().map_err(|e| format!("Failed to find this binary: {e}"))?;
-    let player = exe.with_file_name("naive-player");
+    let player = exe.with_file_name(player_file_name());
     if player.is_file() {
         return Ok(player);
     }
@@ -133,7 +133,7 @@ fn bundle_with_player(
             .map_err(|e| format!("Failed to create {}: {}", dir.display(), e))?;
     }
 
-    let dest_binary = binary_dir.join(&config.name);
+    let dest_binary = binary_dir.join(bundle_binary_name(&config.name));
     fs::copy(player, &dest_binary).map_err(|e| format!("Failed to copy player binary: {}", e))?;
     #[cfg(unix)]
     {
@@ -158,6 +158,11 @@ fn bundle_with_player(
     );
     if macos {
         println!("  Run it with: open dist/{dist_name}");
+    } else if cfg!(windows) {
+        println!(
+            "  Run it with: .\\dist\\{dist_name}\\{}",
+            bundle_binary_name(&config.name)
+        );
     } else {
         println!("  Run it with: ./dist/{dist_name}/{}", config.name);
     }
@@ -483,10 +488,28 @@ fn sign_ad_hoc(app: &Path) {
     }
 }
 
-/// The platform this binary was built for. Windows is not supported yet.
+fn player_file_name() -> &'static str {
+    if cfg!(windows) {
+        "naive-player.exe"
+    } else {
+        "naive-player"
+    }
+}
+
+fn bundle_binary_name(name: &str) -> String {
+    if cfg!(windows) {
+        format!("{name}.exe")
+    } else {
+        name.to_string()
+    }
+}
+
+/// The platform this binary was built for.
 fn current_platform() -> &'static str {
     if cfg!(target_os = "macos") {
         "macos"
+    } else if cfg!(windows) {
+        "windows"
     } else {
         "linux"
     }
@@ -654,7 +677,12 @@ mod tests {
             serde_norway::from_str("name: demo\nversion: \"0.1.0\"\n").unwrap();
         let project = temp_project("other-platform");
 
-        for target in ["windows", "some-other-os"] {
+        let foreign = if current_platform() == "windows" {
+            "linux"
+        } else {
+            "windows"
+        };
+        for target in [foreign, "some-other-os"] {
             let err = bundle_project(&config, &project, Some(target)).unwrap_err();
             assert!(err.contains("cannot cross-compile"), "{err}");
         }
@@ -690,7 +718,10 @@ mod tests {
                 bundle.join("Contents/Resources/game"),
             )
         } else {
-            (bundle.join("layout"), bundle.join("game"))
+            (
+                bundle.join(bundle_binary_name("layout")),
+                bundle.join("game"),
+            )
         };
         assert_eq!(fs::read_to_string(binary).unwrap(), "player");
         assert!(game.join("naive.yaml").is_file());

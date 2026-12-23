@@ -357,13 +357,46 @@ impl Drop for TestJobs {
 mod tests {
     use super::*;
 
+    fn hang_worker_path(directory: &Path) -> PathBuf {
+        #[cfg(windows)]
+        {
+            directory.join("hang.cmd")
+        }
+        #[cfg(not(windows))]
+        {
+            directory.join("hang")
+        }
+    }
+
+    fn write_hang_worker(executable: &Path) {
+        #[cfg(windows)]
+        {
+            fs::write(executable, "@echo off\r\n:loop\r\ngoto loop\r\n").unwrap();
+        }
+        #[cfg(unix)]
+        {
+            fs::write(executable, "#!/bin/sh\nwhile :; do :; done\n").unwrap();
+            use std::os::unix::fs::PermissionsExt;
+            fs::set_permissions(executable, fs::Permissions::from_mode(0o700)).unwrap();
+        }
+    }
+
+    fn failing_worker_path() -> &'static Path {
+        #[cfg(windows)]
+        {
+            Path::new(r"C:\Windows\System32\where.exe")
+        }
+        #[cfg(not(windows))]
+        {
+            Path::new("/bin/false")
+        }
+    }
+
     #[test]
     fn hung_worker_is_killed_and_reaped_at_the_hard_deadline() {
         let directory = WorkerDirectory::create().unwrap();
-        let executable = directory.0.join("hang");
-        fs::write(&executable, "#!/bin/sh\nwhile :; do :; done\n").unwrap();
-        use std::os::unix::fs::PermissionsExt;
-        fs::set_permissions(&executable, fs::Permissions::from_mode(0o700)).unwrap();
+        let executable = hang_worker_path(&directory.0);
+        write_hang_worker(&executable);
         let started = Instant::now();
         let result = run_process(
             &executable,
@@ -381,7 +414,8 @@ mod tests {
     #[test]
     fn crashed_or_missing_workers_cannot_report_success() {
         let directory = WorkerDirectory::create().unwrap();
-        for executable in [Path::new("/bin/false"), &directory.0.join("missing")] {
+        let missing = directory.0.join("missing");
+        for executable in [failing_worker_path(), missing.as_path()] {
             assert!(run_process(
                 executable,
                 WorkerRequest {
