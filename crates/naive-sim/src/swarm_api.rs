@@ -12,7 +12,9 @@
 //! ```lua
 //! swarm.spawn("goblins", 500, x, y, z, radius)
 //! swarm.damage_sphere("goblins", x, y, z, radius, damage)
+//! swarm.damage_sphere("goblins", x, y, z, radius, dps, true)  -- damage per second
 //! swarm.damage_line("goblins", x1, y1, z1, x2, y2, z2, radius, damage)
+//! swarm.damage_line("goblins", x1, y1, z1, x2, y2, z2, radius, dps, true)
 //! swarm.set_target("goblins", x, y, z)   -- or swarm.follow("goblins", "player")
 //! local n = swarm.alive("goblins")
 //! events.on("swarm.kills", function(e) ... end)   -- e.data.swarm, .count, .alive
@@ -67,10 +69,19 @@ pub struct SwarmReport {
     pub cleared: bool,
 }
 
+/// A damage volume waiting for a swarm step. `per_second` volumes deal
+/// `damage * dt` when the step takes them, so a beam hurts the same per
+/// second at any frame rate.
+#[derive(Clone, Copy, Debug, PartialEq)]
+struct QueuedVolume {
+    volume: DamageVolume,
+    per_second: bool,
+}
+
 #[derive(Default)]
 struct Orders {
     spawns: VecDeque<SpawnOrder>,
-    volumes: VecDeque<DamageVolume>,
+    volumes: VecDeque<QueuedVolume>,
 }
 
 #[derive(Clone, Debug, Default)]
@@ -110,11 +121,15 @@ impl SwarmBus {
     }
 
     pub fn queue_volume(&mut self, swarm: &str, volume: DamageVolume) {
+        self.queue_volume_with_rate(swarm, volume, false);
+    }
+
+    pub fn queue_volume_with_rate(&mut self, swarm: &str, volume: DamageVolume, per_second: bool) {
         self.orders
             .entry(swarm.to_string())
             .or_default()
             .volumes
-            .push_back(volume);
+            .push_back(QueuedVolume { volume, per_second });
     }
 
     pub fn set_target(&mut self, swarm: &str, target: SwarmTarget) {
@@ -139,8 +154,13 @@ impl SwarmBus {
     }
 
     /// Hand step `step` of a swarm as many of its orders as one step takes;
-    /// the rest wait for the next.
-    pub fn take_orders(&mut self, swarm: &str, step: u64) -> (Vec<SpawnOrder>, Vec<DamageVolume>) {
+    /// the rest wait for the next. Per-second volumes are scaled by `dt`.
+    pub fn take_orders(
+        &mut self,
+        swarm: &str,
+        step: u64,
+        dt: f32,
+    ) -> (Vec<SpawnOrder>, Vec<DamageVolume>) {
         let Some(orders) = self.orders.get_mut(swarm) else {
             return (Vec::new(), Vec::new());
         };
@@ -151,6 +171,13 @@ impl SwarmBus {
         let volumes: Vec<DamageVolume> = orders
             .volumes
             .drain(..orders.volumes.len().min(MAX_VOLUMES))
+            .map(|queued| {
+                let mut volume = queued.volume;
+                if queued.per_second {
+                    volume.b[3] *= dt.max(0.0);
+                }
+                volume
+            })
             .collect();
         let requested: u32 = spawns.iter().map(|s| s.count).sum();
         if requested > 0 {
@@ -255,9 +282,9 @@ fn finite(function: &str, values: &[f32]) -> LuaResult<()> {
 #[cfg(feature = "scripting")]
 type SpawnArgs = (String, f64, f32, f32, f32, f32);
 #[cfg(feature = "scripting")]
-type SphereArgs = (String, f32, f32, f32, f32, f32);
+type SphereArgs = (String, f32, f32, f32, f32, f32, Option<bool>);
 #[cfg(feature = "scripting")]
-type LineArgs = (String, f32, f32, f32, f32, f32, f32, f32, f32);
+type LineArgs = (String, f32, f32, f32, f32, f32, f32, f32, f32, Option<bool>);
 
 /// Register the `swarm` table in `lua`.
 #[cfg(feature = "scripting")]
@@ -290,29 +317,34 @@ pub fn register_swarm_api(
         .map_err(|e| e.to_string())?,
     )?;
 
-    // swarm.damage_sphere(id, x, y, z, radius, damage)
+    // swarm.damage_sphere(id, x, y, z, radius, damage [, per_second])
+    // With `per_second` true, `damage` is per second and the step applies
+    // `damage * dt`, so a volume held every frame is frame-rate independent.
     let (b, sw) = (bus.clone(), scene_world.clone());
     set(
         "damage_sphere",
-        lua.create_function(move |_, (id, x, y, z, radius, damage): SphereArgs| {
-            swarm_def(&sw, "damage_sphere", &id)?;
-            finite("damage_sphere", &[x, y, z, radius, damage])?;
-            b.borrow_mut().queue_volume(
-                &id,
-                DamageVolume::sphere(Vec3::new(x, y, z), radius, damage),
-            );
-            Ok(())
-        })
+        lua.create_function(
+            move |_, (id, x, y, z, radius, damage, per_second): SphereArgs| {
+                swarm_def(&sw, "damage_sphere", &id)?;
+                finite("damage_sphere", &[x, y, z, radius, damage])?;
+                b.borrow_mut().queue_volume_with_rate(
+                    &id,
+                    DamageVolume::sphere(Vec3::new(x, y, z), radius, damage),
+                    per_second.unwrap_or(false),
+                );
+                Ok(())
+            },
+        )
         .map_err(|e| e.to_string())?,
     )?;
 
-    // swarm.damage_line(id, x1, y1, z1, x2, y2, z2, radius, damage): hurts
-    // every member within `radius` of the segment, like a piercing shot.
+    // swarm.damage_line(id, x1, y1, z1, x2, y2, z2, radius, damage [, per_second]):
+    // hurts every member within `radius` of the segment, like a piercing shot.
     let (b, sw) = (bus.clone(), scene_world.clone());
     set(
         "damage_line",
         lua.create_function(
-            move |_, (id, x1, y1, z1, x2, y2, z2, radius, damage): LineArgs| {
+            move |_, (id, x1, y1, z1, x2, y2, z2, radius, damage, per_second): LineArgs| {
                 swarm_def(&sw, "damage_line", &id)?;
                 finite("damage_line", &[x1, y1, z1, x2, y2, z2, radius, damage])?;
                 let volume = DamageVolume::line(
@@ -321,7 +353,8 @@ pub fn register_swarm_api(
                     radius,
                     damage,
                 );
-                b.borrow_mut().queue_volume(&id, volume);
+                b.borrow_mut()
+                    .queue_volume_with_rate(&id, volume, per_second.unwrap_or(false));
                 Ok(())
             },
         )
@@ -421,7 +454,7 @@ mod tests {
 
         bus.queue_spawn("g", order(30));
         assert_eq!(bus.alive("g", 0, 100), 30, "queued spawns count");
-        bus.take_orders("g", 1);
+        bus.take_orders("g", 1, 1.0 / 60.0);
         assert_eq!(
             bus.alive("g", 0, 100),
             30,
@@ -430,7 +463,7 @@ mod tests {
 
         // The GPU reports step 1 two frames later; step 2 has spawned more by then.
         bus.queue_spawn("g", order(90));
-        bus.take_orders("g", 2);
+        bus.take_orders("g", 2, 1.0 / 60.0);
         assert_eq!(
             bus.alive("g", 0, 100),
             100,
@@ -459,7 +492,7 @@ mod tests {
         // (the GPU reports late): not cleared.
         bus.report("g", 3, 0, 0, 0.0, None, 1);
         bus.queue_spawn("g", order(5));
-        bus.take_orders("g", 5);
+        bus.take_orders("g", 5, 1.0 / 60.0);
         bus.report("g", 4, 1, 0, 0.0, None, 0);
         assert!(
             !bus.take_reports()[1].cleared,
@@ -480,9 +513,19 @@ mod tests {
         for _ in 0..MAX_SPAWNS + 2 {
             bus.queue_spawn("g", order(1));
         }
-        let (spawns, volumes) = bus.take_orders("g", 1);
+        let (spawns, volumes) = bus.take_orders("g", 1, 1.0 / 60.0);
         assert_eq!((spawns.len(), volumes.len()), (MAX_SPAWNS, MAX_VOLUMES));
-        let (spawns, volumes) = bus.take_orders("g", 2);
+        let (spawns, volumes) = bus.take_orders("g", 2, 1.0 / 60.0);
         assert_eq!((spawns.len(), volumes.len()), (2, 5));
+    }
+
+    #[test]
+    fn per_second_volumes_scale_with_the_step() {
+        let mut bus = SwarmBus::new();
+        bus.queue_volume_with_rate("g", DamageVolume::sphere(Vec3::ZERO, 1.0, 60.0), true);
+        bus.queue_volume("g", DamageVolume::line(Vec3::ZERO, Vec3::X, 1.0, 7.0));
+        let (_, volumes) = bus.take_orders("g", 1, 1.0 / 30.0);
+        assert_eq!(volumes[0].b[3], 2.0, "60 per second over 1/30 s is 2");
+        assert_eq!(volumes[1].b[3], 7.0, "flat damage stays the amount given");
     }
 }

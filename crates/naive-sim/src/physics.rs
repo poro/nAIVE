@@ -4,7 +4,7 @@ use glam::{Quat, Vec3};
 use rapier3d::control::{CharacterAutostep, CharacterLength, KinematicCharacterController};
 use rapier3d::prelude::*;
 
-use crate::components::Transform;
+use crate::components::{Player, Transform};
 
 mod cooking;
 #[cfg(test)]
@@ -573,12 +573,18 @@ impl PhysicsWorld {
     }
 
     /// Sync physics body positions back to ECS transforms.
+    ///
+    /// Player characters keep the yaw the controller wrote: their kinematic
+    /// capsule never rotates, so copying the body's identity rotation would
+    /// reset `entity.get_rotation("player")` to 0 every physics sync.
     pub fn sync_to_ecs(&self, world: &mut hecs::World) {
         for (rb_handle, &entity) in &self.body_to_entity {
             if let Some(body) = self.rigid_body_set.get(*rb_handle) {
                 if let Ok(mut transform) = world.get::<&mut Transform>(entity) {
                     transform.position = from_rapier_vec(body.position().translation);
-                    transform.rotation = from_rapier_rot(body.position().rotation);
+                    if world.get::<&Player>(entity).is_err() {
+                        transform.rotation = from_rapier_rot(body.position().rotation);
+                    }
                     transform.dirty = true;
                 }
             }

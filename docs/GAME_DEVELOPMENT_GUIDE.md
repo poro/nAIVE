@@ -407,6 +407,10 @@ local mx, my = input.mouse_delta()
 local sx, sy, visible = camera.world_to_screen(x, y, z)
 -- sx, sy = screen pixel coordinates
 -- visible = true if the point is in front of the camera and inside the viewport
+
+-- Look direction and orientation of the main camera
+local fx, fy, fz = camera.forward()
+local pitch, yaw, roll = camera.orientation() -- degrees, same order as entity.get_rotation
 ```
 
 Camera mode is configured in the scene YAML on the camera component:
@@ -522,6 +526,9 @@ swarm.spawn("goblins", 500, x, y, z, 16)
 -- Hurt every member within the radius (plus half a member) of a point or a segment
 swarm.damage_sphere("goblins", x, y, z, 7, 60)
 swarm.damage_line("goblins", x1, y1, z1, x2, y2, z2, 0.6, 22)   -- a piercing shot
+-- Pass true as the last argument to treat the amount as damage per second
+swarm.damage_sphere("goblins", x, y, z, 7, 20, true)
+swarm.damage_line("goblins", x1, y1, z1, x2, y2, z2, 0.6, 40, true)
 
 -- Chase a point, or an entity (which the members then attack)
 swarm.set_target("goblins", x, y, z)

@@ -161,6 +161,8 @@ entities:
             scale: [1.; 3],
             collider: None,
             rigid_body: None,
+            mass: 1.0,
+            ccd: false,
             script: Some("logic/new.lua".into()),
         }
         .entity_def();

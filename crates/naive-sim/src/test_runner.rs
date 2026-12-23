@@ -6,6 +6,8 @@
 #[cfg(test)]
 mod asset_tests;
 #[cfg(test)]
+mod engine_gap_tests;
+#[cfg(test)]
 mod lifecycle_tests;
 mod limits;
 #[cfg(test)]
@@ -331,7 +333,11 @@ impl TestRunner {
             .register_physics_api(self.physics_world.clone(), self.scene_world.clone())
             .map_err(|e| format!("Physics API: {}", e))?;
         self.script_runtime
-            .register_entity_api(self.scene_world.clone(), self.physics_world.clone())
+            .register_entity_api(
+                self.scene_world.clone(),
+                self.physics_world.clone(),
+                self.entity_commands.clone(),
+            )
             .map_err(|e| format!("Entity API: {}", e))?;
         self.script_runtime
             .register_entity_command_api(
@@ -524,7 +530,7 @@ impl TestRunner {
     /// the engine. GPU-only operations fail the test explicitly.
     /// The schedule has already run this frame's destroys.
     fn process_entity_commands(&mut self) {
-        let (meshes, spawns, projectiles, dynamics, scales, visibility, pools, gpu_ops) = {
+        let (meshes, spawns, projectiles, dynamics, transforms, visibility, pools, gpu_ops) = {
             let mut queue = self.entity_commands.borrow_mut();
             // No editor commands run here: every queued spawn is script output.
             queue.editor_spawns.clear();
@@ -535,7 +541,7 @@ impl TestRunner {
                 std::mem::take(&mut queue.spawns),
                 std::mem::take(&mut queue.projectile_spawns),
                 std::mem::take(&mut queue.dynamic_spawns),
-                std::mem::take(&mut queue.scale_updates),
+                std::mem::take(&mut queue.transform_updates),
                 std::mem::take(&mut queue.visibility_updates),
                 std::mem::take(&mut queue.pool_ops),
                 gpu_ops,
@@ -595,15 +601,11 @@ impl TestRunner {
                 crate::world::mark_script_spawned(&mut world, &command.id, &none);
             }
         }
-        for (id, scale) in scales {
-            let world = self.scene_world.borrow();
-            if let Some(&entity) = world.entity_registry.get(&id) {
-                if let Ok(mut transform) = world.world.get::<&mut Transform>(entity) {
-                    transform.scale = glam::Vec3::from(scale);
-                    transform.dirty = true;
-                }
-            }
-        }
+        crate::world::apply_queued_transforms(
+            &mut self.scene_world.borrow_mut(),
+            Some(&mut self.physics_world.borrow_mut()),
+            transforms,
+        );
         for (id, visible) in visibility {
             let mut world = self.scene_world.borrow_mut();
             if let Some(&entity) = world.entity_registry.get(&id) {

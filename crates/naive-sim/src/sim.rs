@@ -1040,7 +1040,11 @@ mod tests {
         let (_, s_body) = add("wall", PhysicsBodyType::Static);
         let runtime = ScriptRuntime::new();
         runtime
-            .register_entity_api(scene.clone(), physics.clone())
+            .register_entity_api(
+                scene.clone(),
+                physics.clone(),
+                Rc::new(RefCell::new(crate::world::EntityCommandQueue::new())),
+            )
             .unwrap();
         runtime
             .lua
@@ -1155,7 +1159,7 @@ mod tests {
             .unwrap();
         let mut runtime = ScriptRuntime::new();
         runtime
-            .register_entity_api(scene.clone(), physics.clone())
+            .register_entity_api(scene.clone(), physics.clone(), commands.clone())
             .unwrap();
         runtime
             .register_physics_api(physics.clone(), scene.clone())

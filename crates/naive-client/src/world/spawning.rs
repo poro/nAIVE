@@ -126,6 +126,8 @@ pub fn spawn_runtime_entity(
         scale,
         collider: None,
         rigid_body: None,
+        mass: 1.0,
+        ccd: false,
         script: None,
     }
     .entity_def();

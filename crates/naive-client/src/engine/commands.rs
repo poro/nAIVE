@@ -1052,7 +1052,9 @@ mod tests {
         let world = Rc::new(RefCell::new(SceneWorld::new()));
         let physics = Rc::new(RefCell::new(PhysicsWorld::new(glam::Vec3::ZERO)));
         let runtime = ScriptRuntime::new();
-        runtime.register_entity_api(world.clone(), physics).unwrap();
+        runtime
+            .register_entity_api(world.clone(), physics, engine.entity_commands.clone())
+            .unwrap();
         runtime
             .register_entity_command_api(
                 world.clone(),
@@ -1114,7 +1116,11 @@ mod tests {
         );
         let runtime = ScriptRuntime::new();
         runtime
-            .register_entity_api(world.clone(), physics.clone())
+            .register_entity_api(
+                world.clone(),
+                physics.clone(),
+                engine.entity_commands.clone(),
+            )
             .unwrap();
         engine.scene_world = Some(world.clone());
         engine.physics_world = Some(physics);
