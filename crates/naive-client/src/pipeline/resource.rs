@@ -220,7 +220,10 @@ pub const MAX_LIGHTS: usize = 32;
 pub struct LightingUniforms {
     pub light_count: u32,
     pub has_directional: u32,
-    pub _pad: [u32; 6],
+    /// Scene `ambient_light`, used when the scene has no sky.
+    pub ambient: [f32; 3],
+    pub _pad: f32,
+    pub _pad_header: [u32; 2],
     // Directional light fields (offset 32)
     pub dir_light_direction: [f32; 3],
     pub dir_light_intensity: f32,
@@ -246,7 +249,9 @@ impl Default for LightingUniforms {
         Self {
             light_count: 0,
             has_directional: 0,
-            _pad: [0; 6],
+            ambient: [0.1, 0.1, 0.1],
+            _pad: 0.0,
+            _pad_header: [0; 2],
             dir_light_direction: [0.0; 3],
             dir_light_intensity: 0.0,
             dir_light_color: [1.0, 1.0, 1.0],

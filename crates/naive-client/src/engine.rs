@@ -516,6 +516,7 @@ impl Engine {
 
         // Phase 3: try to compile the render pipeline if --pipeline was given
         self.try_load_pipeline();
+        self.warn_if_splats_cannot_draw();
 
         // Phase 8: Start command socket server
         self.start_command_server();
@@ -690,6 +691,7 @@ impl Engine {
 
         // Try to load render pipeline
         self.try_load_pipeline();
+        self.warn_if_splats_cannot_draw();
 
         // Start command socket
         self.start_command_server();
@@ -855,6 +857,7 @@ impl Engine {
                 if naive_core::files::exists(&default_path) {
                     "pipelines/render.yaml".to_string()
                 } else {
+                    self.warn_if_splats_cannot_draw();
                     return;
                 }
             }
@@ -862,27 +865,38 @@ impl Engine {
 
         let gpu = match &self.gpu {
             Some(gpu) => gpu,
-            None => return,
+            None => {
+                self.warn_if_splats_cannot_draw();
+                return;
+            }
         };
         let camera_state_rc = match &self.camera_state {
             Some(cs) => cs,
-            None => return,
+            None => {
+                self.warn_if_splats_cannot_draw();
+                return;
+            }
         };
         let camera_state = camera_state_rc.borrow();
         let draw_pool = match &self.draw_pool {
             Some(dp) => dp,
-            None => return,
+            None => {
+                self.warn_if_splats_cannot_draw();
+                return;
+            }
         };
 
         let pipeline_path = match crate::project_path::resolve(&self.project_root, &pipeline_arg) {
             Ok(path) => path,
             Err(e) => {
                 tracing::error!("Invalid pipeline path: {}", e);
+                self.warn_if_splats_cannot_draw();
                 return;
             }
         };
         if !naive_core::files::exists(&pipeline_path) {
             tracing::error!("Pipeline file not found: {:?}", pipeline_path);
+            self.warn_if_splats_cannot_draw();
             return;
         }
 
@@ -922,6 +936,22 @@ impl Engine {
         drop(camera_state);
         if let Some(vsync) = vsync {
             self.set_vsync(vsync);
+        }
+        self.warn_if_splats_cannot_draw();
+    }
+
+    /// Log when the loaded scene has Gaussian splats the pipeline cannot draw.
+    fn warn_if_splats_cannot_draw(&self) {
+        let Some(scene_world) = &self.scene_world else {
+            return;
+        };
+        let splat_count = crate::pipeline::splat_entity_count(&scene_world.borrow());
+        let draws = self
+            .compiled_pipeline
+            .as_ref()
+            .is_some_and(|pipeline| pipeline.draws_splats());
+        if let Some(warning) = crate::pipeline::undrawn_splat_warning(splat_count, draws) {
+            tracing::warn!("{warning}");
         }
     }
 
@@ -1209,6 +1239,7 @@ impl Engine {
             [0.3, 1.0, 0.3, 1.0],
         ));
         tracing::info!("Scene hot-reload complete");
+        self.warn_if_splats_cannot_draw();
     }
 
     /// Handle a splat (.ply) file change by invalidating the cache and reloading.
@@ -1815,6 +1846,7 @@ impl Engine {
                 tracing::error!("scene.load: {error}");
             }
         }
+        self.warn_if_splats_cannot_draw();
         true
     }
 
@@ -2271,11 +2303,19 @@ impl Engine {
         }
 
         // Convert script draw intentions to GPU geometry only at the renderer boundary.
-        if let (Some(ui), Some(font)) = (&self.ui_renderer, &self.bitmap_font) {
+        if let (Some(ui), Some(font), Some(gpu)) = (&self.ui_renderer, &self.bitmap_font, &self.gpu)
+        {
             let mut frame = self.script_ui.borrow_mut();
             let mut renderer = ui.borrow_mut();
             let font = font.borrow();
-            renderer.consume_frame(&mut frame, *self.viewport.borrow(), &font);
+            renderer.consume_frame(
+                &mut frame,
+                *self.viewport.borrow(),
+                &font,
+                &gpu.device,
+                &gpu.queue,
+                &self.project_root,
+            );
         }
 
         // Queue editor overlay draw commands (before gpu borrow)

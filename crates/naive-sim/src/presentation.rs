@@ -247,6 +247,87 @@ pub enum UiIntent {
         height: f32,
         color: [f32; 4],
     },
+    RoundedRect {
+        x: f32,
+        y: f32,
+        width: f32,
+        height: f32,
+        radius: f32,
+        color: [f32; 4],
+    },
+    Image {
+        x: f32,
+        y: f32,
+        width: f32,
+        height: f32,
+        path: String,
+        color: [f32; 4],
+    },
+}
+
+/// Tessellate a rounded rectangle into a triangle list in screen pixels.
+/// `radius` is clamped to half the shorter side. A zero radius is a plain rect.
+pub fn rounded_rect_triangles(
+    x: f32,
+    y: f32,
+    width: f32,
+    height: f32,
+    radius: f32,
+) -> Vec<[f32; 2]> {
+    let w = width.max(0.0);
+    let h = height.max(0.0);
+    if w == 0.0 || h == 0.0 {
+        return Vec::new();
+    }
+    let r = radius.max(0.0).min(w * 0.5).min(h * 0.5);
+    if r <= f32::EPSILON {
+        return vec![
+            [x, y],
+            [x + w, y],
+            [x + w, y + h],
+            [x, y],
+            [x + w, y + h],
+            [x, y + h],
+        ];
+    }
+
+    const CORNER_SEGMENTS: usize = 6;
+    let mut outline = Vec::with_capacity(CORNER_SEGMENTS * 4 + 4);
+    let corners = [
+        (x + w - r, y + r, -std::f32::consts::FRAC_PI_2, 0.0),
+        (x + w - r, y + h - r, 0.0, std::f32::consts::FRAC_PI_2),
+        (
+            x + r,
+            y + h - r,
+            std::f32::consts::FRAC_PI_2,
+            std::f32::consts::PI,
+        ),
+        (
+            x + r,
+            y + r,
+            std::f32::consts::PI,
+            std::f32::consts::PI * 1.5,
+        ),
+    ];
+    for (cx, cy, start, end) in corners {
+        for i in 0..=CORNER_SEGMENTS {
+            let t = i as f32 / CORNER_SEGMENTS as f32;
+            let angle = start + (end - start) * t;
+            outline.push([cx + r * angle.cos(), cy + r * angle.sin()]);
+        }
+    }
+
+    let cx = x + w * 0.5;
+    let cy = y + h * 0.5;
+    let mut triangles = Vec::with_capacity(outline.len() * 3);
+    for i in 0..outline.len() {
+        let a = outline[i];
+        let b = outline[(i + 1) % outline.len()];
+        triangles.push([cx, cy]);
+        triangles.push(a);
+        triangles.push(b);
+    }
+    triangles
 }
 
 /// Immediate-mode script draw list and persistent, simulation-timed screen flash.
@@ -373,5 +454,23 @@ mod tests {
         assert_eq!(color[3], 0.75);
         ui.advance(1.0);
         assert!(ui.flash(Viewport::default()).is_none());
+    }
+
+    #[test]
+    fn rounded_rect_tessellation_stays_inside_the_box_and_covers_the_center() {
+        let triangles = rounded_rect_triangles(10.0, 20.0, 40.0, 30.0, 8.0);
+        assert!(!triangles.is_empty());
+        assert_eq!(triangles.len() % 3, 0);
+        for point in &triangles {
+            assert!(point[0] >= 10.0 - 1e-4 && point[0] <= 50.0 + 1e-4);
+            assert!(point[1] >= 20.0 - 1e-4 && point[1] <= 50.0 + 1e-4);
+        }
+        let cx = 30.0;
+        let cy = 35.0;
+        assert!(triangles
+            .chunks(3)
+            .any(|tri| { tri[0] == [cx, cy] || tri[1] == [cx, cy] || tri[2] == [cx, cy] }));
+        let sharp = rounded_rect_triangles(0.0, 0.0, 10.0, 10.0, 0.0);
+        assert_eq!(sharp.len(), 6);
     }
 }

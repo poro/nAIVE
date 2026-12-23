@@ -183,6 +183,7 @@ Available via `mesh_renderer.mesh`:
 - `procedural:cylinder` — Y-axis cylinder (radius 0.5, height 1.0)
 - `procedural:cone` — Y-axis cone (radius 0.5, height 1.0)
 - `procedural:torus` — Torus/donut (major 0.3, minor 0.1)
+- `procedural:capsule` — Y-axis capsule (radius 0.5, cylinder height 1.0)
 
 All procedural meshes include UV coordinates for texture mapping.
 

@@ -112,6 +112,7 @@ pub fn load_mesh(root: &Path, path: &str) -> Result<CpuMesh, AssetError> {
             "cylinder" => cylinder_geometry(0.5, 1.0, 32),
             "cone" => cone_geometry(0.5, 1.0, 32),
             "torus" => torus_geometry(0.3, 0.1, 32, 16),
+            "capsule" => capsule_geometry(0.5, 1.0, 32, 8),
             _ => return Err(AssetError(format!("Unknown procedural mesh: {shape}"))),
         };
         return Ok(CpuMesh {
@@ -965,6 +966,84 @@ fn cylinder_geometry(radius: f32, height: f32, segments: u32) -> (Vec<CpuVertex>
     (vertices, indices)
 }
 
+/// Y-axis capsule: a cylinder of `cylinder_height` with hemispherical caps of
+/// `radius`. Matches the cylinder's radius and body height so a unit capsule
+/// sits in the same footprint, with poles at `±(cylinder_height/2 + radius)`.
+fn capsule_geometry(
+    radius: f32,
+    cylinder_height: f32,
+    segments: u32,
+    hemi_rings: u32,
+) -> (Vec<CpuVertex>, Vec<u32>) {
+    let j = [0u32, 0, 0, 0];
+    let w = [1.0f32, 0.0, 0.0, 0.0];
+    let hemi_rings = hemi_rings.max(1);
+    let segments = segments.max(3);
+    let half_cyl = cylinder_height / 2.0;
+    let cyl_rings = 1u32;
+    let total_rings = hemi_rings + cyl_rings + hemi_rings;
+
+    let mut vertices = Vec::new();
+    let mut indices = Vec::new();
+
+    for ring in 0..=total_rings {
+        let (y, ring_radius, ny, nr) = if ring <= hemi_rings {
+            let phi = std::f32::consts::FRAC_PI_2 * ring as f32 / hemi_rings as f32;
+            let (sin_phi, cos_phi) = (phi.sin(), phi.cos());
+            (
+                half_cyl + radius * cos_phi,
+                radius * sin_phi,
+                cos_phi,
+                sin_phi,
+            )
+        } else if ring <= hemi_rings + cyl_rings {
+            let t = (ring - hemi_rings) as f32 / cyl_rings as f32;
+            (half_cyl - t * cylinder_height, radius, 0.0, 1.0)
+        } else {
+            let phi = std::f32::consts::FRAC_PI_2
+                + std::f32::consts::FRAC_PI_2 * (ring - hemi_rings - cyl_rings) as f32
+                    / hemi_rings as f32;
+            let (sin_phi, cos_phi) = (phi.sin(), phi.cos());
+            (
+                -half_cyl + radius * cos_phi,
+                radius * sin_phi,
+                cos_phi,
+                sin_phi,
+            )
+        };
+        let v = ring as f32 / total_rings as f32;
+        for sector in 0..=segments {
+            let phi = 2.0 * std::f32::consts::PI * sector as f32 / segments as f32;
+            let (sin_phi, cos_phi) = (phi.sin(), phi.cos());
+            vertices.push(CpuVertex {
+                position: [ring_radius * cos_phi, y, ring_radius * sin_phi],
+                normal: [nr * cos_phi, ny, nr * sin_phi],
+                tex_coords: [sector as f32 / segments as f32, v],
+                color: [1.0, 1.0, 1.0, 1.0],
+                joint_indices: j,
+                joint_weights: w,
+            });
+        }
+    }
+
+    let stride = segments + 1;
+    for ring in 0..total_rings {
+        for sector in 0..segments {
+            let curr_row = ring * stride;
+            let next_row = (ring + 1) * stride;
+            indices.push(curr_row + sector);
+            indices.push(next_row + sector + 1);
+            indices.push(next_row + sector);
+
+            indices.push(curr_row + sector);
+            indices.push(curr_row + sector + 1);
+            indices.push(next_row + sector + 1);
+        }
+    }
+
+    (vertices, indices)
+}
+
 fn cone_geometry(radius: f32, height: f32, segments: u32) -> (Vec<CpuVertex>, Vec<u32>) {
     let j = [0u32, 0, 0, 0];
     let w = [1.0f32, 0.0, 0.0, 0.0];
@@ -1092,6 +1171,7 @@ fn torus_geometry(
 mod tests {
     use super::*;
     use glam::Vec3;
+    use std::path::Path;
 
     struct Fixture {
         root: std::path::PathBuf,
@@ -1439,5 +1519,50 @@ mod tests {
         assert_wound_outward("cylinder", cylinder_geometry(0.5, 1.0, 32));
         assert_wound_outward("cone", cone_geometry(0.5, 1.0, 32));
         assert_wound_outward("torus", torus_geometry(0.3, 0.1, 32, 16));
+        assert_wound_outward("capsule", capsule_geometry(0.5, 1.0, 32, 8));
+    }
+
+    #[test]
+    fn procedural_capsule_loads_with_unit_normals_uvs_and_caps() {
+        let mesh = load_mesh(Path::new("."), "procedural:capsule").expect("capsule mesh");
+        assert!(!mesh.vertices.is_empty());
+        assert!(!mesh.indices.is_empty());
+        assert!(mesh.indices.len().is_multiple_of(3));
+
+        let mut min = Vec3::splat(f32::MAX);
+        let mut max = Vec3::splat(f32::MIN);
+        for vertex in &mesh.vertices {
+            let p = Vec3::from(vertex.position);
+            min = min.min(p);
+            max = max.max(p);
+            let n = Vec3::from(vertex.normal);
+            assert!(
+                (n.length() - 1.0).abs() < 1e-4,
+                "capsule normal {n:?} is not unit length"
+            );
+            assert!(
+                (0.0..=1.0).contains(&vertex.tex_coords[0])
+                    && (0.0..=1.0).contains(&vertex.tex_coords[1]),
+                "capsule UV {:?} is outside 0..1",
+                vertex.tex_coords
+            );
+        }
+        // Radius 0.5, cylinder height 1.0: poles at y = ±1, equator radius 0.5.
+        assert!((min.x + 0.5).abs() < 1e-4 && (max.x - 0.5).abs() < 1e-4);
+        assert!((min.z + 0.5).abs() < 1e-4 && (max.z - 0.5).abs() < 1e-4);
+        assert!((min.y + 1.0).abs() < 1e-4 && (max.y - 1.0).abs() < 1e-4);
+
+        let top = mesh
+            .vertices
+            .iter()
+            .find(|v| (v.position[1] - 1.0).abs() < 1e-4)
+            .expect("top pole");
+        assert!(top.normal[1] > 0.99, "top pole should point up");
+        let bottom = mesh
+            .vertices
+            .iter()
+            .find(|v| (v.position[1] + 1.0).abs() < 1e-4)
+            .expect("bottom pole");
+        assert!(bottom.normal[1] < -0.99, "bottom pole should point down");
     }
 }

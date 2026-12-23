@@ -91,6 +91,26 @@ pub struct SkyDef {
     /// the gradient, e.g. `assets/sky/meadow.jpg`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub texture: Option<String>,
+    /// Multiplies the sky colour after the gradient or image is sampled.
+    #[serde(default = "default_white", skip_serializing_if = "is_white")]
+    pub tint: [f32; 3],
+}
+
+impl Default for SkyDef {
+    fn default() -> Self {
+        Self {
+            zenith: default_sky_zenith(),
+            horizon: default_sky_horizon(),
+            ground: default_sky_ground(),
+            intensity: default_sky_intensity(),
+            texture: None,
+            tint: default_white(),
+        }
+    }
+}
+
+fn is_white(tint: &[f32; 3]) -> bool {
+    *tint == [1.0, 1.0, 1.0]
 }
 
 fn default_sky_zenith() -> [f32; 3] {

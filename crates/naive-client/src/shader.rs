@@ -701,8 +701,11 @@ struct PointLight {
 struct LightingUniforms {
     light_count: u32,
     has_directional: u32,
-    _pad_a: vec2<u32>,
-    _pad_b: vec4<u32>,
+    ambient_r: f32,
+    ambient_g: f32,
+    ambient_b: f32,
+    _pad_ambient: f32,
+    _pad_b: vec2<u32>,
     dir_light_direction: vec3<f32>,
     dir_light_intensity: f32,
     dir_light_color: vec3<f32>,
@@ -846,11 +849,11 @@ fn env_brdf(F0: vec3<f32>, roughness: f32, NdotV: f32) -> vec3<f32> {
 }
 
 // Light that does not come from the scene's lights: the sky's, when there
-// is one, else a faint constant.
+// is one, else the scene's ambient colour.
 fn ambient_light(diffuse_color: vec3<f32>, F0: vec3<f32>, roughness: f32,
                  normal: vec3<f32>, view_dir: vec3<f32>) -> vec3<f32> {
     if lighting.sky.x < 0.5 {
-        return diffuse_color * vec3<f32>(0.02, 0.02, 0.025);
+        return diffuse_color * vec3<f32>(lighting.ambient_r, lighting.ambient_g, lighting.ambient_b);
     }
     let NdotV = max(dot(normal, view_dir), 0.001);
     let diffuse = diffuse_color * sky_diffuse(normal);
@@ -1236,8 +1239,11 @@ struct PointLight {
 struct LightingUniforms {
     light_count: u32,
     has_directional: u32,
-    _pad_a: vec2<u32>,
-    _pad_b: vec4<u32>,
+    ambient_r: f32,
+    ambient_g: f32,
+    ambient_b: f32,
+    _pad_ambient: f32,
+    _pad_b: vec2<u32>,
     dir_light_direction: vec3<f32>,
     dir_light_intensity: f32,
     dir_light_color: vec3<f32>,
@@ -1384,11 +1390,11 @@ fn env_brdf(F0: vec3<f32>, roughness: f32, NdotV: f32) -> vec3<f32> {
 }
 
 // Light that does not come from the scene's lights: the sky's, when there
-// is one, else a faint constant.
+// is one, else the scene's ambient colour.
 fn ambient_light(diffuse_color: vec3<f32>, F0: vec3<f32>, roughness: f32,
                  normal: vec3<f32>, view_dir: vec3<f32>) -> vec3<f32> {
     if lighting.sky.x < 0.5 {
-        return diffuse_color * vec3<f32>(0.02, 0.02, 0.025);
+        return diffuse_color * vec3<f32>(lighting.ambient_r, lighting.ambient_g, lighting.ambient_b);
     }
     let NdotV = max(dot(normal, view_dir), 0.001);
     let diffuse = diffuse_color * sky_diffuse(normal);

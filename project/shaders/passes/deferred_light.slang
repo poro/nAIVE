@@ -11,8 +11,13 @@ struct PointLight {
 struct LightingUniforms {
     uint light_count;
     uint has_directional;
-    uint2 _pad_a;
-    uint4 _pad_b;
+    // Three floats, not a float3: a float3 at offset 8 would be padded to 16
+    // and shift every later field.
+    float ambient_r;
+    float ambient_g;
+    float ambient_b;
+    float _pad_ambient;
+    uint2 _pad_b;
     float3 dir_light_direction;
     float dir_light_intensity;
     float3 dir_light_color;
@@ -115,10 +120,10 @@ float3 envBRDF(float3 F0, float roughness, float NdotV) {
 }
 
 // Light that does not come from the scene's lights: the sky's, when there
-// is one, else a faint constant.
+// is one, else the scene's ambient colour.
 float3 ambientLight(float3 diffuseColor, float3 F0, float roughness, float3 normal, float3 viewDir) {
     if (lighting.sky.x < 0.5)
-        return diffuseColor * float3(0.02, 0.02, 0.025);
+        return diffuseColor * float3(lighting.ambient_r, lighting.ambient_g, lighting.ambient_b);
     float NdotV = max(dot(normal, viewDir), 0.001);
     float3 diffuse = diffuseColor * skyDiffuse(normal);
     float3 reflected = reflect(-viewDir, normal);

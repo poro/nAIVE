@@ -92,6 +92,13 @@ pub fn build(
             }
         })
         .unwrap_or_else(|| gradient(sky));
+    let mut base = base;
+    let tint = Vec3::from_array(sky.tint);
+    if tint != Vec3::ONE {
+        for pixel in &mut base.pixels {
+            *pixel *= tint;
+        }
+    }
     let mips = mip_chain(base);
     // Harmonics from a small mip: plenty for light this smooth, and fast.
     let small = mips
@@ -411,6 +418,7 @@ mod tests {
             ground: [0.0, 0.0, 0.0],
             intensity: 1.0,
             texture: None,
+            tint: [1.0, 1.0, 1.0],
         };
         let mips = mip_chain(gradient(&sky));
         assert_eq!(mips.last().unwrap().height, 4);

@@ -169,6 +169,7 @@ entities:
 - `procedural:cylinder` — Y-axis cylinder, radius 0.5, height 1.0 (built-in)
 - `procedural:cone` — Y-axis cone, radius 0.5, height 1.0 (built-in)
 - `procedural:torus` — torus (donut), major radius 0.3, minor radius 0.1 (built-in)
+- `procedural:capsule` — Y-axis capsule, radius 0.5, cylinder height 1.0 (built-in)
 - `assets/meshes/file.gltf` — load a glTF/GLB model file
 - `assets/meshes/file.ply` — load a PLY point cloud
 - If a mesh file is missing, the engine silently falls back to a procedural cube
@@ -238,6 +239,15 @@ local alive = entity.exists(id)  -- true if entity is in the world
 -- Lighting
 entity.set_light(id, intensity)
 entity.set_light_color(id, r, g, b)
+entity.set_sun(id, intensity)
+entity.set_sun_color(id, r, g, b)
+entity.set_sun_direction(id, x, y, z)
+scene.set_ambient(r, g, b)
+scene.set_sky_zenith(r, g, b)
+scene.set_sky_horizon(r, g, b)
+scene.set_sky_ground(r, g, b)
+scene.set_sky_tint(r, g, b)
+scene.set_sky_intensity(intensity)
 
 -- Material overrides (runtime only)
 entity.set_base_color(id, r, g, b)   -- override base albedo color
@@ -326,6 +336,8 @@ Draw HUD elements (called every frame in update):
 ```lua
 ui.text(x, y, "text string", font_size, r, g, b, a)
 ui.rect(x, y, width, height, r, g, b, a)   -- filled rectangle
+ui.rounded_rect(x, y, width, height, radius, r, g, b, a)
+ui.image(x, y, width, height, "assets/textures/icon.png")  -- optional r, g, b, a tint
 ui.flash(r, g, b, a, duration_seconds)      -- screen flash effect
 local w = ui.screen_width()
 local h = ui.screen_height()
@@ -772,6 +784,14 @@ resources:
     type: texture_2d
     format: rgba16f
     size: viewport
+  - name: splat_color
+    type: texture_2d
+    format: rgba16f
+    size: viewport
+  - name: splat_depth
+    type: texture_2d
+    format: depth32f
+    size: viewport
   - name: hdr_buffer
     type: texture_2d
     format: rgba16f
@@ -811,6 +831,15 @@ passes:
       normal: gbuffer_normal
       depth: gbuffer_depth
 
+  - name: splat_pass
+    type: splat
+    shader: builtin:gaussian_splat
+    inputs:
+      scene_splats: auto
+    outputs:
+      color: splat_color
+      depth: splat_depth
+
   - name: lighting_pass
     type: fullscreen
     shader: builtin:deferred_light
@@ -819,6 +848,8 @@ passes:
       gbuffer_normal: gbuffer_normal
       gbuffer_depth: gbuffer_depth
       gbuffer_emission: gbuffer_emission
+      splat_color: splat_color
+      splat_depth: splat_depth
       shadow_map: shadow_map
       scene_lights: auto
     outputs:
@@ -1244,6 +1275,23 @@ mod tests {
             Some(format!("{expected} — Main Scene").as_str())
         );
 
+        fs::remove_dir_all(parent).unwrap();
+    }
+
+    #[test]
+    fn init_pipeline_includes_a_splat_pass_so_splats_draw_out_of_the_box() {
+        let parent = temp_dir("splat-pass");
+        let generated = parent.join("game");
+        create_project(generated.to_str().unwrap()).unwrap();
+        let yaml = fs::read_to_string(generated.join("pipelines/render.yaml")).unwrap();
+        let pipeline = crate::pipeline::load_pipeline(&generated.join("pipelines/render.yaml"))
+            .expect("init pipeline parses");
+        assert!(
+            pipeline.passes.iter().any(|pass| pass.pass_type == "splat"),
+            "naive init pipeline has no splat pass:\n{yaml}"
+        );
+        assert!(yaml.contains("builtin:gaussian_splat"));
+        assert!(yaml.contains("splat_color"));
         fs::remove_dir_all(parent).unwrap();
     }
 }

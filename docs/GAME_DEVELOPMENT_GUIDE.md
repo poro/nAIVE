@@ -342,6 +342,15 @@ local alive = entity.exists("some_id") -- true if entity is in the world
 -- Lighting
 entity.set_light(_entity_string_id, intensity)
 entity.set_light_color(_entity_string_id, r, g, b)
+entity.set_sun(_entity_string_id, intensity)
+entity.set_sun_color(_entity_string_id, r, g, b)
+entity.set_sun_direction(_entity_string_id, x, y, z)
+scene.set_ambient(r, g, b)
+scene.set_sky_zenith(r, g, b)
+scene.set_sky_horizon(r, g, b)
+scene.set_sky_ground(r, g, b)
+scene.set_sky_tint(r, g, b)
+scene.set_sky_intensity(intensity)
 
 -- Material overrides (runtime only, does not modify YAML)
 entity.set_base_color(_entity_string_id, r, g, b) -- override base albedo color
@@ -434,6 +443,10 @@ ui.text(10, 10, "Score: " .. score, 24.0, 1.0, 1.0, 1.0, 1.0)
 
 -- Draw filled rectangle: ui.rect(x, y, width, height, r, g, b, a)
 ui.rect(5, 5, 200, 40, 0.0, 0.0, 0.0, 0.5)
+
+-- Draw a rounded rectangle and a HUD image
+ui.rounded_rect(5, 5, 200, 40, 8, 0.0, 0.0, 0.0, 0.5)
+ui.image(12, 12, 24, 24, "assets/textures/icon.png")
 
 -- Screen flash effect: ui.flash(r, g, b, a, duration_seconds)
 ui.flash(1.0, 0.0, 0.0, 0.3, 0.5)

@@ -5,8 +5,21 @@ use crate::presentation::{FontMetrics, UiFrame, UiIntent, Viewport};
 use std::cell::RefCell;
 use std::rc::Rc;
 
+/// `ui.image(x, y, w, h, path [, r, g, b, a])` arguments.
+type UiImageArgs = (
+    f32,
+    f32,
+    f32,
+    f32,
+    String,
+    Option<f32>,
+    Option<f32>,
+    Option<f32>,
+    Option<f32>,
+);
+
 impl ScriptRuntime {
-    /// Register UI overlay API (text, rect, flash, screen dimensions).
+    /// Register UI overlay API (text, rect, rounded rect, image, flash, screen dimensions).
     pub fn register_ui_api(
         &self,
         ui_renderer: Rc<RefCell<UiFrame>>,
@@ -65,6 +78,64 @@ impl ScriptRuntime {
             )
             .map_err(|e| e.to_string())?;
         ui_table.set("rect", rect_fn).map_err(|e| e.to_string())?;
+
+        // ui.rounded_rect(x, y, w, h, radius, r, g, b, a)
+        let ui = ui_renderer.clone();
+        let rounded_fn = self
+            .lua
+            .create_function(
+                move |_,
+                      (x, y, w, h, radius, r, g, b, a): (
+                    f32,
+                    f32,
+                    f32,
+                    f32,
+                    f32,
+                    f32,
+                    f32,
+                    f32,
+                    f32,
+                )| {
+                    let mut ui = ui.borrow_mut();
+                    ui.intents.push(UiIntent::RoundedRect {
+                        x,
+                        y,
+                        width: w,
+                        height: h,
+                        radius,
+                        color: [r, g, b, a],
+                    });
+                    Ok(())
+                },
+            )
+            .map_err(|e| e.to_string())?;
+        ui_table
+            .set("rounded_rect", rounded_fn)
+            .map_err(|e| e.to_string())?;
+
+        // ui.image(x, y, w, h, path [, r, g, b, a])
+        let ui = ui_renderer.clone();
+        let image_fn = self
+            .lua
+            .create_function(move |_, (x, y, w, h, path, r, g, b, a): UiImageArgs| {
+                let mut ui = ui.borrow_mut();
+                ui.intents.push(UiIntent::Image {
+                    x,
+                    y,
+                    width: w,
+                    height: h,
+                    path,
+                    color: [
+                        r.unwrap_or(1.0),
+                        g.unwrap_or(1.0),
+                        b.unwrap_or(1.0),
+                        a.unwrap_or(1.0),
+                    ],
+                });
+                Ok(())
+            })
+            .map_err(|e| e.to_string())?;
+        ui_table.set("image", image_fn).map_err(|e| e.to_string())?;
 
         // ui.flash(r, g, b, a, duration)
         let ui = ui_renderer.clone();
