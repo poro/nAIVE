@@ -77,6 +77,8 @@ function init()
     assert(ui.text_width('aé', 16) == 24)
     ui.text(10, 20, 'ready', 16, 1, 1, 1, 1)
     ui.rect(0, 0, 30, 40, 1, 0, 0, 0.5)
+    ui.rounded_rect(4, 4, 20, 12, 3, 0, 1, 0, 1)
+    ui.image(8, 8, 16, 16, 'assets/textures/hud.png', 1, 1, 1, 0.5)
     ui.flash(1, 0, 0, 0.8, 0.5)
     local sx, sy, visible = camera.world_to_screen(0, 0, -5)
     assert(visible and math.abs(sx - 400) < 0.001 and math.abs(sy - 300) < 0.001)
@@ -118,7 +120,21 @@ entities:
     let mut runner = TestRunner::new(&project.0);
     runner.set_viewport(800, 600);
     runner.load_scene("scene.yaml").unwrap();
-    assert_eq!(runner.ui_frame.borrow().intents.len(), 2);
+    assert_eq!(runner.ui_frame.borrow().intents.len(), 4);
+    {
+        let frame = runner.ui_frame.borrow();
+        assert!(matches!(
+            frame.intents[2],
+            UiIntent::RoundedRect { radius: 3.0, .. }
+        ));
+        match &frame.intents[3] {
+            UiIntent::Image { path, color, .. } => {
+                assert_eq!(path, "assets/textures/hud.png");
+                assert_eq!(color[3], 0.5);
+            }
+            other => panic!("expected image intent, got {other:?}"),
+        }
+    }
     assert_eq!(runner.particle_system.borrow().particle_count(), 5);
     runner.step_frames(2);
     let world = runner.scene_world.borrow();
@@ -175,4 +191,101 @@ assert(visible and math.abs(x-320)<0.001 and math.abs(y-240)<0.001)
         let error = runner.script_runtime.lua.load(code).exec().unwrap_err();
         assert!(error.to_string().contains("requires a main camera"));
     }
+}
+
+#[test]
+fn lua_controls_sun_ambient_and_sky() {
+    let project = Project::new("");
+    project.write(
+        "scene.yaml",
+        r#"
+name: Lighting
+settings:
+  ambient_light: [0.2, 0.2, 0.2]
+  sky:
+    zenith: [0.1, 0.2, 0.3]
+    horizon: [0.4, 0.5, 0.6]
+    ground: [0.2, 0.2, 0.2]
+    intensity: 1.0
+entities:
+  - id: sun
+    components:
+      transform: {}
+      directional_light:
+        direction: [0, -1, 0]
+        color: [1, 1, 1]
+        intensity: 2
+"#,
+    );
+    let mut runner = TestRunner::new(&project.0);
+    runner.load_scene("scene.yaml").unwrap();
+    runner
+        .script_runtime
+        .lua
+        .load(
+            r#"
+entity.set_sun('sun', 4)
+entity.set_sun_color('sun', 1, 0.8, 0.6)
+entity.set_sun_direction('sun', 0, -2, 0)
+local dx, dy, dz, r, g, b, intensity = entity.get_sun('sun')
+assert(math.abs(dx) < 0.001 and math.abs(dy + 1) < 0.001 and math.abs(dz) < 0.001)
+assert(math.abs(r - 1) < 0.001 and math.abs(g - 0.8) < 0.001 and math.abs(b - 0.6) < 0.001)
+assert(math.abs(intensity - 4) < 0.001)
+scene.set_ambient(0.3, 0.4, 0.5)
+local ar, ag, ab = scene.get_ambient()
+assert(math.abs(ar - 0.3) < 0.001 and math.abs(ag - 0.4) < 0.001 and math.abs(ab - 0.5) < 0.001)
+scene.set_sky_zenith(0.9, 0.1, 0.1)
+scene.set_sky_horizon(0.1, 0.9, 0.1)
+scene.set_sky_ground(0.1, 0.1, 0.9)
+scene.set_sky_tint(1, 0.5, 0.25)
+scene.set_sky_intensity(2)
+local zr, zg, zb, hr, hg, hb, gr, gg, gb, tr, tg, tb, si = scene.get_sky()
+assert(math.abs(zr - 0.9) < 0.001 and math.abs(hg - 0.9) < 0.001 and math.abs(gb - 0.9) < 0.001)
+assert(math.abs(tr - 1) < 0.001 and math.abs(tg - 0.5) < 0.001 and math.abs(tb - 0.25) < 0.001)
+assert(math.abs(si - 2) < 0.001)
+"#,
+        )
+        .exec()
+        .unwrap();
+    let world = runner.scene_world.borrow();
+    let sun = world.entity_registry["sun"];
+    let light = world
+        .world
+        .get::<&crate::components::DirectionalLight>(sun)
+        .unwrap();
+    assert_eq!(light.intensity, 4.0);
+    assert_eq!(
+        world.current_scene.as_ref().unwrap().settings.ambient_light,
+        [0.3, 0.4, 0.5]
+    );
+    let sky = world
+        .current_scene
+        .as_ref()
+        .unwrap()
+        .settings
+        .sky
+        .as_ref()
+        .unwrap();
+    assert_eq!(sky.tint, [1.0, 0.5, 0.25]);
+    assert_eq!(sky.intensity, 2.0);
+}
+
+#[test]
+fn procedural_capsule_spawns_in_a_headless_scene() {
+    let project = Project::new(
+        "function init() entity.spawn('pill', 'procedural:capsule', 'procedural:default', 0, 1, 0, 1, 1, 1) end",
+    );
+    project.write(
+        "scene.yaml",
+        "name: Capsule\nentities:\n  - id: actor\n    components:\n      transform: {}\n      script: {source: game.lua}\n",
+    );
+    let mut runner = TestRunner::new(&project.0);
+    runner.load_scene("scene.yaml").unwrap();
+    runner.step_frames(1);
+    assert!(runner.take_errors().is_empty());
+    assert!(runner
+        .scene_world
+        .borrow()
+        .entity_registry
+        .contains_key("pill"));
 }

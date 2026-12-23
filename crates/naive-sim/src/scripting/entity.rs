@@ -1,7 +1,10 @@
 //! Lua entity API registration.
 
 use super::{ScriptRuntime, SharedEntityCommandQueue, SharedPhysicsWorld, SharedSceneWorld};
-use crate::components::{EntityId, Health, MaterialOverride, PointLight, Tags, Transform};
+use crate::components::{
+    DirectionalLight, EntityId, Health, MaterialOverride, PointLight, Tags, Transform,
+};
+use crate::scene::{SceneSettings, SkyDef};
 use mlua::prelude::*;
 
 impl ScriptRuntime {
@@ -173,6 +176,89 @@ impl ScriptRuntime {
             .map_err(|e| e.to_string())?;
         entity_table
             .set("set_light_color", set_light_color_fn)
+            .map_err(|e| e.to_string())?;
+
+        // entity.set_sun(entity_string_id, intensity)
+        let sw = scene_world.clone();
+        let set_sun_fn = self
+            .lua
+            .create_function(move |_, (id, intensity): (String, f32)| {
+                let sw = sw.borrow_mut();
+                if let Some(&entity) = sw.entity_registry.get(&id) {
+                    if let Ok(mut light) = sw.world.get::<&mut DirectionalLight>(entity) {
+                        light.intensity = intensity;
+                    }
+                }
+                Ok(())
+            })
+            .map_err(|e| e.to_string())?;
+        entity_table
+            .set("set_sun", set_sun_fn)
+            .map_err(|e| e.to_string())?;
+
+        // entity.set_sun_color(entity_string_id, r, g, b)
+        let sw = scene_world.clone();
+        let set_sun_color_fn = self
+            .lua
+            .create_function(move |_, (id, r, g, b): (String, f32, f32, f32)| {
+                let sw = sw.borrow_mut();
+                if let Some(&entity) = sw.entity_registry.get(&id) {
+                    if let Ok(mut light) = sw.world.get::<&mut DirectionalLight>(entity) {
+                        light.color = glam::Vec3::new(r, g, b);
+                    }
+                }
+                Ok(())
+            })
+            .map_err(|e| e.to_string())?;
+        entity_table
+            .set("set_sun_color", set_sun_color_fn)
+            .map_err(|e| e.to_string())?;
+
+        // entity.set_sun_direction(entity_string_id, x, y, z)
+        let sw = scene_world.clone();
+        let set_sun_direction_fn = self
+            .lua
+            .create_function(move |_, (id, x, y, z): (String, f32, f32, f32)| {
+                let sw = sw.borrow_mut();
+                if let Some(&entity) = sw.entity_registry.get(&id) {
+                    if let Ok(mut light) = sw.world.get::<&mut DirectionalLight>(entity) {
+                        let direction = glam::Vec3::new(x, y, z).normalize_or_zero();
+                        if direction != glam::Vec3::ZERO {
+                            light.direction = direction;
+                        }
+                    }
+                }
+                Ok(())
+            })
+            .map_err(|e| e.to_string())?;
+        entity_table
+            .set("set_sun_direction", set_sun_direction_fn)
+            .map_err(|e| e.to_string())?;
+
+        // entity.get_sun(entity_string_id) -> dx, dy, dz, r, g, b, intensity
+        let sw = scene_world.clone();
+        let get_sun_fn = self
+            .lua
+            .create_function(move |_, id: String| {
+                let sw = sw.borrow();
+                if let Some(&entity) = sw.entity_registry.get(&id) {
+                    if let Ok(light) = sw.world.get::<&DirectionalLight>(entity) {
+                        return Ok((
+                            light.direction.x,
+                            light.direction.y,
+                            light.direction.z,
+                            light.color.x,
+                            light.color.y,
+                            light.color.z,
+                            light.intensity,
+                        ));
+                    }
+                }
+                Ok((0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0))
+            })
+            .map_err(|e| e.to_string())?;
+        entity_table
+            .set("get_sun", get_sun_fn)
             .map_err(|e| e.to_string())?;
 
         // entity.set_emission(entity_string_id, r, g, b)
@@ -552,9 +638,169 @@ impl ScriptRuntime {
             .set("find_by_tags", find_by_tags_fn)
             .map_err(|e| e.to_string())?;
 
+        register_scene_lighting_api(self, &scene_table, scene_world)?;
+
         globals
             .set("scene", scene_table)
             .map_err(|e| e.to_string())?;
         Ok(())
     }
+}
+
+fn scene_settings_mut(world: &mut crate::world::SceneWorld) -> Option<&mut SceneSettings> {
+    world
+        .current_scene
+        .as_mut()
+        .map(|scene| &mut scene.settings)
+}
+
+fn ensure_sky(settings: &mut SceneSettings) -> &mut SkyDef {
+    settings.sky.get_or_insert_with(SkyDef::default)
+}
+
+fn register_scene_lighting_api(
+    runtime: &ScriptRuntime,
+    scene_table: &LuaTable,
+    scene_world: SharedSceneWorld,
+) -> Result<(), String> {
+    // scene.set_ambient(r, g, b)
+    let sw = scene_world.clone();
+    scene_table
+        .set(
+            "set_ambient",
+            runtime
+                .lua
+                .create_function(move |_, (r, g, b): (f32, f32, f32)| {
+                    if let Some(settings) = scene_settings_mut(&mut sw.borrow_mut()) {
+                        settings.ambient_light = [r, g, b];
+                    }
+                    Ok(())
+                })
+                .map_err(|e| e.to_string())?,
+        )
+        .map_err(|e| e.to_string())?;
+
+    // scene.get_ambient() -> r, g, b
+    let sw = scene_world.clone();
+    scene_table
+        .set(
+            "get_ambient",
+            runtime
+                .lua
+                .create_function(move |_, ()| {
+                    let sw = sw.borrow();
+                    let ambient = sw
+                        .current_scene
+                        .as_ref()
+                        .map(|scene| scene.settings.ambient_light)
+                        .unwrap_or([0.1, 0.1, 0.1]);
+                    Ok((ambient[0], ambient[1], ambient[2]))
+                })
+                .map_err(|e| e.to_string())?,
+        )
+        .map_err(|e| e.to_string())?;
+
+    fn set_sky_channel(
+        runtime: &ScriptRuntime,
+        scene_table: &LuaTable,
+        scene_world: SharedSceneWorld,
+        name: &'static str,
+        write: fn(&mut SkyDef, f32, f32, f32),
+    ) -> Result<(), String> {
+        scene_table
+            .set(
+                name,
+                runtime
+                    .lua
+                    .create_function(move |_, (r, g, b): (f32, f32, f32)| {
+                        if let Some(settings) = scene_settings_mut(&mut scene_world.borrow_mut()) {
+                            write(ensure_sky(settings), r, g, b);
+                        }
+                        Ok(())
+                    })
+                    .map_err(|e| e.to_string())?,
+            )
+            .map_err(|e| e.to_string())
+    }
+
+    set_sky_channel(
+        runtime,
+        scene_table,
+        scene_world.clone(),
+        "set_sky_zenith",
+        |sky, r, g, b| sky.zenith = [r, g, b],
+    )?;
+    set_sky_channel(
+        runtime,
+        scene_table,
+        scene_world.clone(),
+        "set_sky_horizon",
+        |sky, r, g, b| sky.horizon = [r, g, b],
+    )?;
+    set_sky_channel(
+        runtime,
+        scene_table,
+        scene_world.clone(),
+        "set_sky_ground",
+        |sky, r, g, b| sky.ground = [r, g, b],
+    )?;
+    set_sky_channel(
+        runtime,
+        scene_table,
+        scene_world.clone(),
+        "set_sky_tint",
+        |sky, r, g, b| sky.tint = [r, g, b],
+    )?;
+
+    // scene.set_sky_intensity(intensity)
+    let sw = scene_world.clone();
+    scene_table
+        .set(
+            "set_sky_intensity",
+            runtime
+                .lua
+                .create_function(move |_, intensity: f32| {
+                    if let Some(settings) = scene_settings_mut(&mut sw.borrow_mut()) {
+                        ensure_sky(settings).intensity = intensity;
+                    }
+                    Ok(())
+                })
+                .map_err(|e| e.to_string())?,
+        )
+        .map_err(|e| e.to_string())?;
+
+    // scene.get_sky() -> zenith rgb, horizon rgb, ground rgb, tint rgb, intensity
+    scene_table
+        .set(
+            "get_sky",
+            runtime
+                .lua
+                .create_function(move |_, ()| {
+                    let sw = scene_world.borrow();
+                    let sky = sw
+                        .current_scene
+                        .as_ref()
+                        .and_then(|scene| scene.settings.sky.clone())
+                        .unwrap_or_default();
+                    Ok((
+                        sky.zenith[0],
+                        sky.zenith[1],
+                        sky.zenith[2],
+                        sky.horizon[0],
+                        sky.horizon[1],
+                        sky.horizon[2],
+                        sky.ground[0],
+                        sky.ground[1],
+                        sky.ground[2],
+                        sky.tint[0],
+                        sky.tint[1],
+                        sky.tint[2],
+                        sky.intensity,
+                    ))
+                })
+                .map_err(|e| e.to_string())?,
+        )
+        .map_err(|e| e.to_string())?;
+
+    Ok(())
 }

@@ -122,6 +122,9 @@ pub fn execute_pipeline_to_view(
 
     // Upload light uniforms (point lights + directional light)
     let mut light_data = LightingUniforms::default();
+    if let Some(scene) = scene_world.current_scene.as_ref() {
+        light_data.ambient = scene.settings.ambient_light;
+    }
     if debug.point_lights_enabled {
         for (_entity, (transform, light)) in scene_world
             .world

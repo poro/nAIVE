@@ -124,6 +124,38 @@ impl CompiledPipeline {
     pub fn bins_splats(&self) -> bool {
         self.passes.iter().any(|pass| pass.tile_resolve.is_some())
     }
+
+    /// Whether any pass draws Gaussian splats.
+    pub fn draws_splats(&self) -> bool {
+        self.passes
+            .iter()
+            .any(|pass| pass.pass_type == PassType::Splat)
+    }
+}
+
+/// Count Gaussian splat entities in a loaded scene.
+pub fn splat_entity_count(scene_world: &crate::world::SceneWorld) -> usize {
+    scene_world
+        .world
+        .query::<&crate::components::GaussianSplat>()
+        .iter()
+        .count()
+}
+
+/// Warning text when a scene has splats the active pipeline cannot draw.
+pub fn undrawn_splat_warning(splat_count: usize, pipeline_draws_splats: bool) -> Option<String> {
+    if splat_count == 0 || pipeline_draws_splats {
+        return None;
+    }
+    let noun = if splat_count == 1 {
+        "gaussian_splat entity"
+    } else {
+        "gaussian_splat entities"
+    };
+    Some(format!(
+        "Scene has {splat_count} {noun} but the active render pipeline has no splat pass; \
+         splats will not be drawn. Add a pass with `type: splat` and `shader: builtin:gaussian_splat`."
+    ))
 }
 
 impl CompiledPass {
@@ -146,6 +178,17 @@ impl CompiledPass {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn undrawn_splat_warning_is_silent_when_the_pipeline_can_draw_them() {
+        assert!(undrawn_splat_warning(0, false).is_none());
+        assert!(undrawn_splat_warning(2, true).is_none());
+        let warning = undrawn_splat_warning(2, false).expect("warning");
+        assert!(warning.contains("2 gaussian_splat entities"));
+        assert!(warning.contains("no splat pass"));
+        let one = undrawn_splat_warning(1, false).expect("warning");
+        assert!(one.contains("1 gaussian_splat entity"));
+    }
 
     #[test]
     fn test_parse_pipeline_yaml() {
