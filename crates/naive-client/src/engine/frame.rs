@@ -93,9 +93,10 @@ impl FrameHost for NativeFrame<'_> {
         }
     }
 
-    fn update_audio(&mut self) {
+    fn update_audio(&mut self, dt: f32) {
         let engine = &mut *self.0;
         let mut audio = engine.audio_system.borrow_mut();
+        audio.advance(dt);
         audio.cleanup();
         // Only the first player entity drives the listener.
         if let Some(scene_world) = &engine.scene_world {
@@ -205,6 +206,7 @@ end
             socket: String::new(),
             hud: false,
             editor_mode,
+            no_default_sounds: false,
         });
         engine.audio_system = Rc::new(RefCell::new(crate::audio::AudioSystem::silent()));
         let scene = crate::scene::load_scene(&project.0.join("scene.yaml")).unwrap();

@@ -81,6 +81,7 @@ pub fn run() {
                         cli_args.scene = scene.clone();
                     }
                     cli_args.hud = hud;
+                    cli_args.no_default_sounds = args.no_default_sounds;
                     cli_args
                 }
                 None => {
@@ -267,6 +268,7 @@ pub fn run() {
                     // In edit mode, only use --scene flag, not project default_scene.
                     // A blank canvas is the default when no --scene is given.
                     cli_args.scene = scene.clone();
+                    cli_args.no_default_sounds = args.no_default_sounds;
                     cli_args
                 }
                 None => {
@@ -415,6 +417,7 @@ pub fn run() {
                         &args.socket,
                     );
                     cli_args.hud = args.hud;
+                    cli_args.no_default_sounds = args.no_default_sounds;
                     run_engine(cli_args);
                     return;
                 }
@@ -447,6 +450,7 @@ fn run_bundled_game(game: &std::path::Path, args: &CliArgs, socket_given: bool) 
         cli_args.scene = args.scene.clone();
     }
     cli_args.hud = args.hud;
+    cli_args.no_default_sounds = args.no_default_sounds;
     run_engine(cli_args);
 }
 

@@ -52,6 +52,9 @@ engine: "naive-runtime"
 default_scene: "scenes/main.yaml"
 default_pipeline: "pipelines/render.yaml"
 
+# audio:
+#   generate_default_sounds: false  # skip writing placeholder WAVs on start
+
 test:
   directory: "tests"
 
@@ -330,8 +333,11 @@ local tw = ui.text_width("hello", 24)       -- pixel width of text at font size
 ### Audio API — `audio.*`
 
 ```lua
-audio.play_sfx("sound_id", "assets/audio/file.ogg", volume)
+audio.play_sfx("sound_id", "assets/audio/file.ogg", volume [, pitch [, pan]])
 audio.play_music("assets/audio/music.ogg", volume, fade_in_secs)
+audio.music_position()                 -- seconds into the current track
+audio.game_time()                      -- seconds of game time
+audio.schedule_sfx("sound_id", "assets/audio/file.ogg", volume, at [, pitch [, pan]])
 audio.stop_sound("sound_id", fade_out_secs)
 audio.stop_music(fade_out_secs)
 ```

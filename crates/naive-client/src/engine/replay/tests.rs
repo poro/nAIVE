@@ -99,6 +99,7 @@ fn engine(project: &Project, editor_mode: bool) -> Engine {
         socket: String::new(),
         hud: false,
         editor_mode,
+        no_default_sounds: false,
     });
     engine.audio_system = Rc::new(RefCell::new(crate::audio::AudioSystem::silent()));
     let scene_path = project.0.join("scenes/main.yaml").canonicalize().unwrap();

@@ -22,6 +22,29 @@ pub struct NaiveConfig {
     pub build: BuildConfig,
     #[serde(default)]
     pub dev_log: DevLogConfig,
+    #[serde(default)]
+    pub audio: AudioConfig,
+}
+
+/// Audio options from `naive.yaml`.
+#[derive(Debug, Deserialize)]
+pub struct AudioConfig {
+    /// When false, the engine does not write `assets/audio/collision.wav`
+    /// or `assets/audio/cosmic_ambient.wav` on start. Default: true.
+    #[serde(default = "default_true")]
+    pub generate_default_sounds: bool,
+}
+
+impl Default for AudioConfig {
+    fn default() -> Self {
+        Self {
+            generate_default_sounds: true,
+        }
+    }
+}
+
+fn default_true() -> bool {
+    true
 }
 
 #[derive(Debug, Default, Deserialize)]
@@ -96,6 +119,7 @@ pub fn to_cli_args(config: &NaiveConfig, project_root: &Path, socket: &str) -> C
         socket: socket.to_string(),
         hud: false,
         editor_mode: false,
+        no_default_sounds: false,
     }
 }
 
@@ -164,4 +188,37 @@ pub fn discover_test_files(
         ));
     }
     Ok(files)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn parse(yaml: &str) -> NaiveConfig {
+        serde_norway::from_str(yaml).unwrap()
+    }
+
+    #[test]
+    fn missing_audio_section_keeps_generating_default_sounds() {
+        let config = parse(
+            r#"
+name: Demo
+version: "0.1.0"
+"#,
+        );
+        assert!(config.audio.generate_default_sounds);
+    }
+
+    #[test]
+    fn audio_generate_default_sounds_can_be_disabled() {
+        let config = parse(
+            r#"
+name: Demo
+version: "0.1.0"
+audio:
+  generate_default_sounds: false
+"#,
+        );
+        assert!(!config.audio.generate_default_sounds);
+    }
 }
