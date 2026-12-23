@@ -1,18 +1,21 @@
 use super::*;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 #[derive(Debug, PartialEq)]
 enum AudioCall {
-    Sfx(String, PathBuf, String, f32),
+    Sfx(String, PathBuf, String, f32, f32, f32),
     Music(PathBuf, String, f32, f32),
     StopSound(String, f32),
     StopMusic(f32),
+    Schedule(String, PathBuf, String, f32, f32, f32, f32),
 }
 
 #[derive(Default)]
 struct RecordingAudio {
     calls: Vec<AudioCall>,
     fail_playback: bool,
+    music_position: f32,
+    game_time: f32,
 }
 
 impl AudioBackend for RecordingAudio {
@@ -22,12 +25,16 @@ impl AudioBackend for RecordingAudio {
         project_root: &Path,
         path: &str,
         volume: f32,
+        pitch: f32,
+        pan: f32,
     ) -> Result<(), String> {
         self.calls.push(AudioCall::Sfx(
             id.into(),
             project_root.into(),
             path.into(),
             volume,
+            pitch,
+            pan,
         ));
         if self.fail_playback {
             Err("sound backend rejected playback".into())
@@ -64,6 +71,46 @@ impl AudioBackend for RecordingAudio {
     fn stop_music(&mut self, fade_out_secs: f32) {
         self.calls.push(AudioCall::StopMusic(fade_out_secs));
     }
+
+    fn music_position(&self) -> f32 {
+        self.music_position
+    }
+
+    fn game_time(&self) -> f32 {
+        self.game_time
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn schedule_sfx(
+        &mut self,
+        id: &str,
+        project_root: &Path,
+        path: &str,
+        volume: f32,
+        pitch: f32,
+        pan: f32,
+        at: f32,
+    ) -> Result<(), String> {
+        self.calls.push(AudioCall::Schedule(
+            id.into(),
+            project_root.into(),
+            path.into(),
+            volume,
+            pitch,
+            pan,
+            at,
+        ));
+        if self.fail_playback {
+            Err("sound backend rejected playback".into())
+        } else {
+            Ok(())
+        }
+    }
+
+    fn advance(&mut self, dt: f32) {
+        self.game_time += dt;
+        self.music_position += dt;
+    }
 }
 
 const AUDIO_CALLS: &str = r#"
@@ -87,7 +134,14 @@ fn audio_callbacks_forward_arguments_to_the_selected_backend() {
     assert_eq!(
         backend.borrow().calls,
         [
-            AudioCall::Sfx("hit".into(), root.clone(), "sounds/hit.wav".into(), 0.5),
+            AudioCall::Sfx(
+                "hit".into(),
+                root.clone(),
+                "sounds/hit.wav".into(),
+                0.5,
+                1.0,
+                0.0,
+            ),
             AudioCall::Music(root, "sounds/music.ogg".into(), 0.75, 2.),
             AudioCall::StopSound("hit".into(), 0.25),
             AudioCall::StopMusic(1.),
@@ -107,7 +161,7 @@ fn silent_audio_uses_the_same_typed_lua_surface_without_filesystem_io() {
     let silent = ScriptRuntime::new();
     silent
         .register_audio_api(
-            Rc::new(RefCell::new(SilentAudio)),
+            Rc::new(RefCell::new(SilentAudio::default())),
             PathBuf::from("missing-project-root"),
         )
         .unwrap();
@@ -128,6 +182,7 @@ fn silent_audio_uses_the_same_typed_lua_surface_without_filesystem_io() {
             "audio.play_music('music.ogg', {}, 0)",
             "audio.stop_sound('hit', {})",
             "audio.stop_music({})",
+            "audio.schedule_sfx('hit', 'sound.wav', 1, {})",
         ] {
             assert!(runtime
                 .run_limited(|| runtime.lua.load(invalid).exec())
@@ -150,6 +205,137 @@ fn audio_backend_playback_failures_keep_existing_nonfatal_lua_behavior() {
         .run_limited(|| runtime.lua.load(AUDIO_CALLS).exec())
         .unwrap();
     assert_eq!(backend.borrow().calls.len(), 4);
+}
+
+#[test]
+fn play_sfx_forwards_optional_pitch_and_pan_and_defaults_them() {
+    let runtime = ScriptRuntime::new();
+    let backend = Rc::new(RefCell::new(RecordingAudio::default()));
+    let root = PathBuf::from("project-root");
+    runtime
+        .register_audio_api(backend.clone(), root.clone())
+        .unwrap();
+    runtime
+        .run_limited(|| {
+            runtime
+                .lua
+                .load(
+                    r#"
+audio.play_sfx("plain", "sounds/hit.wav", 0.5)
+audio.play_sfx("pitched", "sounds/hit.wav", 0.5, 1.5)
+audio.play_sfx("panned", "sounds/hit.wav", 0.5, 0.8, -0.4)
+"#,
+                )
+                .exec()
+        })
+        .unwrap();
+    assert_eq!(
+        backend.borrow().calls,
+        [
+            AudioCall::Sfx(
+                "plain".into(),
+                root.clone(),
+                "sounds/hit.wav".into(),
+                0.5,
+                1.0,
+                0.0
+            ),
+            AudioCall::Sfx(
+                "pitched".into(),
+                root.clone(),
+                "sounds/hit.wav".into(),
+                0.5,
+                1.5,
+                0.0
+            ),
+            AudioCall::Sfx(
+                "panned".into(),
+                root,
+                "sounds/hit.wav".into(),
+                0.5,
+                0.8,
+                -0.4
+            ),
+        ]
+    );
+}
+
+#[test]
+fn silent_audio_records_pitch_pan_music_position_and_scheduled_starts() {
+    let runtime = ScriptRuntime::new();
+    let backend = Rc::new(RefCell::new(SilentAudio::default()));
+    runtime
+        .register_audio_api(backend.clone(), PathBuf::from("project-root"))
+        .unwrap();
+    runtime
+        .run_limited(|| {
+            runtime
+                .lua
+                .load(
+                    r#"
+audio.play_sfx("hit", "sounds/hit.wav", 0.7, 1.25, 0.5)
+audio.play_music("sounds/music.ogg", 0.4, 0)
+audio.schedule_sfx("later", "sounds/hit.wav", 0.6, 0.10, 0.5, -1)
+"#,
+                )
+                .exec()
+        })
+        .unwrap();
+    {
+        let audio = backend.borrow();
+        assert_eq!(
+            audio.plays,
+            [PlayedSfx {
+                id: "hit".into(),
+                path: "sounds/hit.wav".into(),
+                volume: 0.7,
+                pitch: 1.25,
+                pan: 0.5,
+            }]
+        );
+        assert_eq!(audio.music_position(), 0.0);
+        assert_eq!(audio.game_time(), 0.0);
+    }
+    backend.borrow_mut().advance(0.05);
+    runtime
+        .run_limited(|| {
+            runtime
+                .lua
+                .load(
+                    r#"
+assert(math.abs(audio.music_position() - 0.05) < 0.0001)
+assert(math.abs(audio.game_time() - 0.05) < 0.0001)
+"#,
+                )
+                .exec()
+        })
+        .unwrap();
+    assert_eq!(backend.borrow().plays.len(), 1);
+    backend.borrow_mut().advance(0.05);
+    let audio = backend.borrow();
+    assert_eq!(audio.plays.len(), 2);
+    assert_eq!(
+        audio.plays[1],
+        PlayedSfx {
+            id: "later".into(),
+            path: "sounds/hit.wav".into(),
+            volume: 0.6,
+            pitch: 0.5,
+            pan: -1.0,
+        }
+    );
+    assert!((audio.music_position() - 0.10).abs() < 0.0001);
+}
+
+#[test]
+fn stop_sound_cancels_a_scheduled_sfx() {
+    let mut audio = SilentAudio::default();
+    audio
+        .schedule_sfx("later", Path::new("."), "hit.wav", 1.0, 1.0, 0.0, 0.2)
+        .unwrap();
+    audio.stop_sound("later", 0.0);
+    audio.advance(0.25);
+    assert!(audio.plays.is_empty());
 }
 
 #[test]

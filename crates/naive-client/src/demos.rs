@@ -766,6 +766,7 @@ pub fn run_demo(selector: Option<&str>) -> Option<CliArgs> {
         socket: naive_core::command::DEFAULT_COMMAND_ENDPOINT.to_string(),
         hud: false,
         editor_mode: false,
+        no_default_sounds: false,
     })
 }
 

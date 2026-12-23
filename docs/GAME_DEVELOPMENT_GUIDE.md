@@ -112,6 +112,10 @@ engine: "naive-runtime"              # Engine binary name (default)
 default_scene: "scenes/main.yaml"    # Scene loaded by `naive run`
 default_pipeline: "pipelines/render.yaml"  # Render pipeline
 
+# Audio
+audio:
+  generate_default_sounds: true      # false: do not write collision.wav / cosmic_ambient.wav on start
+
 # Test configuration
 test:
   directory: "tests"                 # Directory to scan for test_*.lua files
@@ -441,12 +445,23 @@ local tw = ui.text_width("hello", 24)
 ### Audio API
 
 ```lua
--- Play a sound effect: audio.play_sfx(id, path, volume)
+-- Play a sound effect: audio.play_sfx(id, path, volume [, pitch [, pan]])
+-- pitch is playback rate (1.0 = recorded speed); pan is -1.0 left to 1.0 right
 -- The id lets you reference this sound later (e.g. to stop it)
 audio.play_sfx("explosion", "assets/audio/explosion.ogg", 1.0)
+audio.play_sfx("chime", "assets/audio/chime.wav", 0.8, 1.25, -0.3)
 
 -- Play background music: audio.play_music(path, volume, fade_in_seconds)
 audio.play_music("assets/audio/theme.ogg", 0.5, 2.0)
+
+-- Seconds into the current music track (0 if nothing is playing)
+local t = audio.music_position()
+
+-- Game time the audio clock has advanced, for scheduling
+local now = audio.game_time()
+
+-- Start a sound when game time reaches `at` seconds
+audio.schedule_sfx("beat", "assets/audio/beat.wav", 0.7, now + 0.5)
 
 -- Stop a sound effect: audio.stop_sound(id, fade_out_seconds)
 audio.stop_sound("explosion", 0.5)

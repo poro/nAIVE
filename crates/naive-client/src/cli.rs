@@ -31,6 +31,12 @@ pub struct CliArgs {
     /// Editor mode (set internally by `naive edit`)
     #[arg(skip)]
     pub editor_mode: bool,
+
+    /// Do not write `assets/audio/collision.wav` or
+    /// `assets/audio/cosmic_ambient.wav` on start. The same opt-out is
+    /// `audio.generate_default_sounds: false` in `naive.yaml`.
+    #[arg(long, global = true)]
+    pub no_default_sounds: bool,
 }
 
 #[derive(Subcommand, Debug)]

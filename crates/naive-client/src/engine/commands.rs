@@ -1047,6 +1047,7 @@ mod tests {
             socket: naive_core::command::DEFAULT_COMMAND_ENDPOINT.to_string(),
             hud: false,
             editor_mode: false,
+            no_default_sounds: false,
         });
         let world = Rc::new(RefCell::new(SceneWorld::new()));
         let physics = Rc::new(RefCell::new(PhysicsWorld::new(glam::Vec3::ZERO)));
@@ -1098,6 +1099,7 @@ mod tests {
             socket: naive_core::command::DEFAULT_COMMAND_ENDPOINT.to_string(),
             hud: false,
             editor_mode: false,
+            no_default_sounds: false,
         });
         let scene = crate::scene::parse_scene(
             "name: undo test\nentities:\n  - id: target\n    components:\n      transform:\n        position: [2, 0, 0]\n",
@@ -1221,6 +1223,7 @@ mod tests {
             socket: String::new(),
             hud: false,
             editor_mode: false,
+            no_default_sounds: false,
         });
         let original = root.join("original.yaml");
         engine.scene_path = Some(original.clone());

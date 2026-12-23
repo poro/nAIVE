@@ -17,6 +17,17 @@ pub struct AudioSource {
     pub max_distance: f32,
 }
 
+/// A sound queued to start when game time reaches `at`.
+struct ScheduledSfx {
+    at: f32,
+    id: String,
+    project_root: PathBuf,
+    path: String,
+    volume: f32,
+    pitch: f32,
+    pan: f32,
+}
+
 /// Central audio system wrapping Kira.
 pub struct AudioSystem {
     manager: Option<AudioManager>,
@@ -31,6 +42,15 @@ pub struct AudioSystem {
     /// Set while a replay fast-forwards: sounds are skipped, and the music
     /// the game asked for is held until normal play resumes.
     fast_forward: Option<Option<HeldMusic>>,
+    /// Game time used to fire [`Self::schedule_sfx`] starts.
+    game_time: f32,
+    /// Headless music clock, used when there is no Kira handle.
+    silent_music_playing: bool,
+    silent_music_position: f32,
+    scheduled: Vec<ScheduledSfx>,
+    /// Last pitch and pan applied to a started sound, for tests.
+    #[cfg(test)]
+    last_sfx: Option<(f32, f32)>,
 }
 
 /// Music a script started while fast-forwarding, to start when it ends.
@@ -50,6 +70,12 @@ impl AudioSystem {
             listener_pos: Vec3::ZERO,
             master_volume: 1.0,
             fast_forward: None,
+            game_time: 0.0,
+            silent_music_playing: false,
+            silent_music_position: 0.0,
+            scheduled: Vec::new(),
+            #[cfg(test)]
+            last_sfx: None,
         }
     }
 
@@ -76,6 +102,12 @@ impl AudioSystem {
             listener_pos: Vec3::ZERO,
             master_volume: 1.0,
             fast_forward: None,
+            game_time: 0.0,
+            silent_music_playing: false,
+            silent_music_position: 0.0,
+            scheduled: Vec::new(),
+            #[cfg(test)]
+            last_sfx: None,
         }
     }
 
@@ -98,15 +130,26 @@ impl AudioSystem {
     }
 
     /// Play a one-shot sound effect.
+    ///
+    /// `pitch` is the playback rate (`1.0` is the recorded speed) and `pan`
+    /// is stereo position from `-1.0` (left) to `1.0` (right).
     pub fn play_sfx(
         &mut self,
         id: &str,
         project_root: &Path,
         path: &str,
         volume: f32,
+        pitch: f32,
+        pan: f32,
     ) -> Result<(), String> {
         if self.fast_forward.is_some() {
             return Ok(());
+        }
+        let pitch = crate::scripting::sanitize_pitch(pitch);
+        let pan = crate::scripting::sanitize_pan(pan);
+        #[cfg(test)]
+        {
+            self.last_sfx = Some((pitch, pan));
         }
         let manager = match &mut self.manager {
             Some(m) => m,
@@ -118,11 +161,106 @@ impl AudioSystem {
             .map_err(|e| format!("Failed to load sound {:?}: {}", full_path, e))?;
 
         let handle = manager
-            .play(sound_data.volume(linear_volume(volume * self.master_volume)))
+            .play(
+                sound_data
+                    .volume(linear_volume(volume * self.master_volume))
+                    .playback_rate(f64::from(pitch))
+                    .panning(pan),
+            )
             .map_err(|e| format!("Failed to play sound: {}", e))?;
 
         self.sounds.insert(id.to_string(), handle);
         Ok(())
+    }
+
+    /// Queue a sound to start when game time reaches `at` seconds.
+    #[allow(clippy::too_many_arguments)]
+    pub fn schedule_sfx(
+        &mut self,
+        id: &str,
+        project_root: &Path,
+        path: &str,
+        volume: f32,
+        pitch: f32,
+        pan: f32,
+        at: f32,
+    ) -> Result<(), String> {
+        if !at.is_finite() || at <= self.game_time {
+            return self.play_sfx(id, project_root, path, volume, pitch, pan);
+        }
+        if self.fast_forward.is_some() {
+            return Ok(());
+        }
+        self.scheduled.push(ScheduledSfx {
+            at,
+            id: id.to_string(),
+            project_root: project_root.to_path_buf(),
+            path: path.to_string(),
+            volume,
+            pitch,
+            pan,
+        });
+        Ok(())
+    }
+
+    /// Seconds into the current music track, or `0` when nothing is playing.
+    pub fn music_position(&self) -> f32 {
+        if let Some(music) = &self.music {
+            return music.position() as f32;
+        }
+        if self.silent_music_playing {
+            self.silent_music_position
+        } else {
+            0.0
+        }
+    }
+
+    /// Seconds of game time the audio clock has advanced.
+    pub fn game_time(&self) -> f32 {
+        self.game_time
+    }
+
+    /// Advance game time and start any sounds whose scheduled time has come.
+    pub fn advance(&mut self, dt: f32) {
+        if dt.is_finite() && dt > 0.0 {
+            self.game_time += dt;
+            if self.music.is_none() && self.silent_music_playing {
+                self.silent_music_position += dt;
+            }
+        }
+        if self.fast_forward.is_some() {
+            let now = self.game_time;
+            self.scheduled.retain(|sound| sound.at > now);
+            return;
+        }
+        let now = self.game_time;
+        let due: Vec<ScheduledSfx> = self
+            .scheduled
+            .iter()
+            .filter(|sound| sound.at <= now)
+            .map(|sound| ScheduledSfx {
+                at: sound.at,
+                id: sound.id.clone(),
+                project_root: sound.project_root.clone(),
+                path: sound.path.clone(),
+                volume: sound.volume,
+                pitch: sound.pitch,
+                pan: sound.pan,
+            })
+            .collect();
+        self.scheduled.retain(|sound| sound.at > now);
+        for sound in due {
+            if let Err(error) = self.play_sfx(
+                &sound.id,
+                &sound.project_root,
+                &sound.path,
+                sound.volume,
+                sound.pitch,
+                sound.pan,
+            ) {
+                tracing::error!("[audio] scheduled sound '{}' failed: {error}", sound.id);
+            }
+        }
     }
 
     /// Play music (replaces any currently playing music).
@@ -145,9 +283,13 @@ impl AudioSystem {
             }));
             return Ok(());
         }
-        let manager = match &mut self.manager {
-            Some(m) => m,
-            None => return Ok(()),
+        if self.manager.is_none() {
+            self.silent_music_playing = true;
+            self.silent_music_position = 0.0;
+            return Ok(());
+        }
+        let Some(manager) = self.manager.as_mut() else {
+            return Ok(());
         };
 
         // Stop current music
@@ -161,6 +303,9 @@ impl AudioSystem {
         let full_path = crate::project_path::resolve(project_root, path)?;
         let sound_data = load_sound(&full_path)
             .map_err(|e| format!("Failed to load music {:?}: {}", full_path, e))?;
+
+        self.silent_music_playing = false;
+        self.silent_music_position = 0.0;
 
         let handle = manager
             .play(sound_data.volume(Decibels::SILENCE).loop_region(..))
@@ -182,6 +327,7 @@ impl AudioSystem {
 
     /// Stop a specific sound.
     pub fn stop_sound(&mut self, id: &str, fade_out_secs: f32) {
+        self.scheduled.retain(|sound| sound.id != id);
         if let Some(mut handle) = self.sounds.remove(id) {
             handle.stop(Tween {
                 duration: std::time::Duration::from_secs_f32(fade_out_secs),
@@ -201,6 +347,8 @@ impl AudioSystem {
                 ..Default::default()
             });
         }
+        self.silent_music_playing = false;
+        self.silent_music_position = 0.0;
     }
 
     /// Set master volume (0.0 to 1.0).
@@ -239,8 +387,10 @@ impl crate::scripting::AudioBackend for AudioSystem {
         project_root: &Path,
         path: &str,
         volume: f32,
+        pitch: f32,
+        pan: f32,
     ) -> Result<(), String> {
-        AudioSystem::play_sfx(self, id, project_root, path, volume)
+        AudioSystem::play_sfx(self, id, project_root, path, volume, pitch, pan)
     }
 
     fn play_music(
@@ -259,6 +409,32 @@ impl crate::scripting::AudioBackend for AudioSystem {
 
     fn stop_music(&mut self, fade_out_secs: f32) {
         AudioSystem::stop_music(self, fade_out_secs);
+    }
+
+    fn music_position(&self) -> f32 {
+        AudioSystem::music_position(self)
+    }
+
+    fn game_time(&self) -> f32 {
+        AudioSystem::game_time(self)
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn schedule_sfx(
+        &mut self,
+        id: &str,
+        project_root: &Path,
+        path: &str,
+        volume: f32,
+        pitch: f32,
+        pan: f32,
+        at: f32,
+    ) -> Result<(), String> {
+        AudioSystem::schedule_sfx(self, id, project_root, path, volume, pitch, pan, at)
+    }
+
+    fn advance(&mut self, dt: f32) {
+        AudioSystem::advance(self, dt);
     }
 }
 
@@ -294,7 +470,9 @@ mod tests {
         let mut audio = AudioSystem::silent();
         audio.set_fast_forward(true);
         let root = Path::new(".");
-        audio.play_sfx("hit", root, "missing.wav", 1.0).unwrap();
+        audio
+            .play_sfx("hit", root, "missing.wav", 1.0, 1.0, 0.0)
+            .unwrap();
         audio.play_music(root, "a.ogg", 0.5, 1.0).unwrap();
         audio.play_music(root, "b.ogg", 0.7, 1.0).unwrap();
         let held = audio.fast_forward.as_ref().unwrap().as_ref().unwrap();
@@ -328,5 +506,36 @@ mod tests {
         // Half distance
         let vol = audio.spatial_volume(Vec3::new(5.0, 0.0, 0.0), 10.0, 1.0);
         assert!(vol > 0.0 && vol < 1.0);
+    }
+
+    #[test]
+    fn silent_backend_records_pitch_pan_and_advances_music_position() {
+        let mut audio = AudioSystem::silent();
+        let root = Path::new(".");
+        audio
+            .play_sfx("hit", root, "missing.wav", 1.0, 1.5, -0.25)
+            .unwrap();
+        assert_eq!(audio.last_sfx, Some((1.5, -0.25)));
+        audio.play_music(root, "missing.ogg", 0.5, 0.0).unwrap();
+        assert_eq!(audio.music_position(), 0.0);
+        audio.advance(0.25);
+        assert!((audio.music_position() - 0.25).abs() < 0.0001);
+        audio.stop_music(0.0);
+        assert_eq!(audio.music_position(), 0.0);
+    }
+
+    #[test]
+    fn scheduled_sfx_starts_when_game_time_reaches_its_mark() {
+        let mut audio = AudioSystem::silent();
+        let root = Path::new(".");
+        audio
+            .schedule_sfx("later", root, "missing.wav", 0.8, 0.5, 1.0, 0.1)
+            .unwrap();
+        assert!(audio.last_sfx.is_none());
+        audio.advance(0.05);
+        assert!(audio.last_sfx.is_none());
+        audio.advance(0.05);
+        assert_eq!(audio.last_sfx, Some((0.5, 1.0)));
+        assert!((audio.game_time() - 0.1).abs() < 0.0001);
     }
 }

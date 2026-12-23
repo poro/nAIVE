@@ -1,5 +1,24 @@
 use std::path::Path;
 
+/// Whether this project still wants the engine to write the placeholder
+/// WAVs. Missing or unreadable `naive.yaml` keeps the historical default.
+pub fn default_sounds_enabled(project_root: &Path) -> bool {
+    let path = project_root.join("naive.yaml");
+    match crate::project_config::load_config(&path) {
+        Ok(config) => config.audio.generate_default_sounds,
+        Err(_) => true,
+    }
+}
+
+/// Write the placeholder sounds unless `naive.yaml` or the caller opted out.
+pub fn generate_default_sounds_if_enabled(project_root: &Path, disabled_by_cli: bool) {
+    if disabled_by_cli || !default_sounds_enabled(project_root) {
+        tracing::info!("Skipping default sound generation");
+        return;
+    }
+    generate_default_sounds(project_root);
+}
+
 /// Generate default sound files if they don't already exist.
 pub fn generate_default_sounds(project_root: &Path) {
     // The browser has no disk to write placeholder sounds to.
@@ -47,32 +66,6 @@ fn generate_sound(
     file.write_all(&data).map_err(|e| e.to_string())?;
     tracing::info!("Generated {relative}");
     Ok(())
-}
-
-#[cfg(all(test, unix))]
-mod tests {
-    #[test]
-    fn default_sounds_cannot_write_through_directory_or_dangling_file_symlinks() {
-        let parent = std::env::temp_dir().join(format!("naive-audio-paths-{}", std::process::id()));
-        let project = parent.join("project");
-        let outside = parent.join("outside");
-        std::fs::create_dir_all(project.join("assets")).unwrap();
-        std::fs::create_dir_all(&outside).unwrap();
-        std::os::unix::fs::symlink(&outside, project.join("assets/audio")).unwrap();
-        super::generate_default_sounds(&project);
-        assert_eq!(std::fs::read_dir(&outside).unwrap().count(), 0);
-        std::fs::remove_file(project.join("assets/audio")).unwrap();
-        std::fs::create_dir(project.join("assets/audio")).unwrap();
-        std::os::unix::fs::symlink(
-            outside.join("collision.wav"),
-            project.join("assets/audio/collision.wav"),
-        )
-        .unwrap();
-        super::generate_default_sounds(&project);
-        assert!(!outside.join("collision.wav").exists());
-        assert!(project.join("assets/audio/cosmic_ambient.wav").exists());
-        std::fs::remove_dir_all(parent).unwrap();
-    }
 }
 
 /// Generate a short impact thud WAV (mono, 44100 Hz, 16-bit PCM).
@@ -188,4 +181,81 @@ fn write_wav_mono(sample_rate: u32, samples: &[i16]) -> Vec<u8> {
     }
 
     buf
+}
+
+#[cfg(test)]
+mod tests {
+    fn scratch(name: &str) -> std::path::PathBuf {
+        let parent = std::env::temp_dir().join(format!(
+            "naive-audio-{name}-{}-{}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap()
+                .as_nanos()
+        ));
+        std::fs::create_dir_all(&parent).unwrap();
+        parent
+    }
+
+    #[test]
+    fn default_generation_still_writes_placeholder_sounds() {
+        let project = scratch("default-on");
+        std::fs::write(
+            project.join("naive.yaml"),
+            "name: Demo\nversion: \"0.1.0\"\n",
+        )
+        .unwrap();
+        super::generate_default_sounds_if_enabled(&project, false);
+        assert!(project.join("assets/audio/collision.wav").exists());
+        assert!(project.join("assets/audio/cosmic_ambient.wav").exists());
+        std::fs::remove_dir_all(project).unwrap();
+    }
+
+    #[test]
+    fn yaml_opt_out_skips_placeholder_sounds() {
+        let project = scratch("yaml-off");
+        std::fs::write(
+            project.join("naive.yaml"),
+            "name: Demo\nversion: \"0.1.0\"\naudio:\n  generate_default_sounds: false\n",
+        )
+        .unwrap();
+        super::generate_default_sounds_if_enabled(&project, false);
+        assert!(!project.join("assets/audio/collision.wav").exists());
+        assert!(!project.join("assets/audio/cosmic_ambient.wav").exists());
+        std::fs::remove_dir_all(project).unwrap();
+    }
+
+    #[test]
+    fn cli_opt_out_skips_placeholder_sounds() {
+        let project = scratch("cli-off");
+        super::generate_default_sounds_if_enabled(&project, true);
+        assert!(!project.join("assets/audio/collision.wav").exists());
+        assert!(!project.join("assets/audio/cosmic_ambient.wav").exists());
+        std::fs::remove_dir_all(project).unwrap();
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn default_sounds_cannot_write_through_directory_or_dangling_file_symlinks() {
+        let parent = std::env::temp_dir().join(format!("naive-audio-paths-{}", std::process::id()));
+        let project = parent.join("project");
+        let outside = parent.join("outside");
+        std::fs::create_dir_all(project.join("assets")).unwrap();
+        std::fs::create_dir_all(&outside).unwrap();
+        std::os::unix::fs::symlink(&outside, project.join("assets/audio")).unwrap();
+        super::generate_default_sounds(&project);
+        assert_eq!(std::fs::read_dir(&outside).unwrap().count(), 0);
+        std::fs::remove_file(project.join("assets/audio")).unwrap();
+        std::fs::create_dir(project.join("assets/audio")).unwrap();
+        std::os::unix::fs::symlink(
+            outside.join("collision.wav"),
+            project.join("assets/audio/collision.wav"),
+        )
+        .unwrap();
+        super::generate_default_sounds(&project);
+        assert!(!outside.join("collision.wav").exists());
+        assert!(project.join("assets/audio/cosmic_ambient.wav").exists());
+        std::fs::remove_dir_all(parent).unwrap();
+    }
 }

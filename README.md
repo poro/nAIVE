@@ -398,8 +398,10 @@ ui.rect(x, y, w, h, r, g, b, a)
 ui.flash(r, g, b, a, duration)
 
 -- Audio
-audio.play_sfx(id, path, volume)
+audio.play_sfx(id, path, volume [, pitch [, pan]])
 audio.play_music(path, volume, fade_in)
+audio.music_position()               --> seconds
+audio.schedule_sfx(id, path, volume, at [, pitch [, pan]])
 
 -- Input
 input.pressed(action)                --> bool

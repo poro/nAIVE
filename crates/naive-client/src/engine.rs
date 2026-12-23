@@ -386,7 +386,10 @@ impl Engine {
         };
 
         // Generate default audio files if they don't exist
-        crate::audio_gen::generate_default_sounds(&self.project_root);
+        crate::audio_gen::generate_default_sounds_if_enabled(
+            &self.project_root,
+            self.args.no_default_sounds,
+        );
 
         let scene_arg = match &self.args.scene {
             Some(s) => s.clone(),
@@ -551,7 +554,10 @@ impl Engine {
         gpu.window.set_title(&title);
 
         // Generate default audio files
-        crate::audio_gen::generate_default_sounds(&self.project_root);
+        crate::audio_gen::generate_default_sounds_if_enabled(
+            &self.project_root,
+            self.args.no_default_sounds,
+        );
 
         // Create camera state and draw uniform pool
         let camera_state = CameraState::new(&gpu.device);

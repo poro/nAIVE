@@ -24,7 +24,7 @@ use crate::events::EventBus;
 use crate::input::{InputState, InputTrigger};
 use crate::physics::PhysicsWorld;
 use crate::replay::{Header, InputTape, Recording, ReplayReport, SharedTape};
-use crate::scripting::ScriptRuntime;
+use crate::scripting::{AudioBackend, ScriptRuntime};
 use crate::sim::frame::{FrameHost, FrameMode, FrameState};
 use crate::swarm::CpuSwarms;
 use crate::swarm_api::{register_swarm_api, SharedSwarmBus, SwarmBus};
@@ -82,6 +82,9 @@ pub struct TestRunner {
     current_scene: Option<String>,
     /// What the Lua `stop_recording` helper returned last, for `replay()`.
     last_recording: Option<Recording>,
+    /// Headless audio clock and recorded plays. Recreated with the Lua VM
+    /// on each scene load so a test starts from silence.
+    audio: Rc<RefCell<crate::scripting::SilentAudio>>,
 }
 
 impl TestRunner {
@@ -123,6 +126,7 @@ impl TestRunner {
             random_seed: 0,
             current_scene: None,
             last_recording: None,
+            audio: Rc::new(RefCell::new(crate::scripting::SilentAudio::default())),
         }
     }
 
@@ -169,6 +173,7 @@ impl TestRunner {
         reset(&self.entity_commands, &fresh.entity_commands);
         reset(&self.pool_manager, &fresh.pool_manager);
         reset(&self.swarm_bus, &fresh.swarm_bus);
+        reset(&self.audio, &fresh.audio);
         // The asset catalog is a cache of decoded files, not game state.
         self.tween_system = fresh.tween_system;
         self.cpu_swarms = fresh.cpu_swarms;
@@ -343,11 +348,9 @@ impl TestRunner {
                 self.lua_listener_id_map.clone(),
             )
             .map_err(|e| format!("Event API: {}", e))?;
+        *self.audio.borrow_mut() = crate::scripting::SilentAudio::default();
         self.script_runtime
-            .register_audio_api(
-                Rc::new(RefCell::new(crate::scripting::SilentAudio)),
-                self.project_root.clone(),
-            )
+            .register_audio_api(self.audio.clone(), self.project_root.clone())
             .map_err(|e| format!("Audio API: {e}"))?;
         self.script_runtime
             .register_mesh_api(self.entity_commands.clone())
@@ -855,8 +858,11 @@ impl FrameHost for HeadlessFrame<'_> {
         // The runtime recorded each one as an error, which fails the test.
     }
 
-    fn update_audio(&mut self) {
-        // Headless audio is silent: nothing plays and there is no listener.
+    fn update_audio(&mut self, dt: f32) {
+        // Headless audio is silent, but its clock still advances so
+        // `audio.music_position`, `audio.game_time` and scheduled sounds
+        // follow the same game time as the scripts.
+        self.0.audio.borrow_mut().advance(dt);
     }
 
     fn step_swarms(&mut self, dt: f32) {
@@ -2181,6 +2187,43 @@ function on_destroy() entity.set_position('actor', 1, 2, 3) end
         );
         let result = project.run("scene.load('scene.yaml')\nwait_frames(2)\nassert(scene.find('next') ~= nil)\nassert(scene.find('actor') == nil)");
         assert!(result.passed, "{:?}", result.error);
+    }
+
+    #[test]
+    fn headless_audio_applies_pitch_pan_and_schedules_against_game_time() {
+        let project = Project::new(
+            r#"
+function init()
+    audio.play_sfx('hit', 'unused.wav', 0.5, 1.5, -0.5)
+    audio.play_music('unused.wav', 0.4, 0)
+    audio.schedule_sfx('later', 'unused.wav', 0.6, 0.05, 0.75, 1.0)
+end
+function update(dt) end
+"#,
+        );
+        let mut runner = TestRunner::new(&project.0);
+        runner.load_scene("scene.yaml").unwrap();
+        {
+            let audio = runner.audio.borrow();
+            assert_eq!(audio.plays.len(), 1);
+            assert_eq!(audio.plays[0].pitch, 1.5);
+            assert_eq!(audio.plays[0].pan, -0.5);
+            assert_eq!(audio.music_position(), 0.0);
+        }
+        // 0.05 s is three 1/60 s frames.
+        runner.step_frame();
+        runner.step_frame();
+        runner.step_frame();
+        let audio = runner.audio.borrow();
+        assert!(
+            (audio.music_position() - 3.0 / 60.0).abs() < 0.0001,
+            "music position {}",
+            audio.music_position()
+        );
+        assert_eq!(audio.plays.len(), 2, "{:?}", audio.plays);
+        assert_eq!(audio.plays[1].id, "later");
+        assert_eq!(audio.plays[1].pitch, 0.75);
+        assert_eq!(audio.plays[1].pan, 1.0);
     }
 
     /// Events scripts emit in `init` reach `events.on` listeners on the first

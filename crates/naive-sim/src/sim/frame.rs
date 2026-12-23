@@ -188,8 +188,9 @@ pub trait FrameHost {
     fn report_limits(&mut self, messages: Vec<String>);
 
     /// [`FramePhase::Audio`]. Native drops finished sounds and moves the
-    /// listener to the player; headless audio is silent and has neither.
-    fn update_audio(&mut self);
+    /// listener to the player; headless audio advances its silent clock
+    /// so scheduled sounds and music position follow game time.
+    fn update_audio(&mut self, dt: f32);
 
     /// [`FramePhase::Swarms`]. Native steps swarms on the GPU; headless runs
     /// the CPU reference simulation with the same maths.
@@ -344,7 +345,7 @@ fn run_phase<H: FrameHost + ?Sized>(
             *control = tape_input(host, *control);
         }
         FramePhase::Animations => host.advance_animations(dt),
-        FramePhase::Audio => host.update_audio(),
+        FramePhase::Audio => host.update_audio(dt),
         FramePhase::Swarms => host.step_swarms(dt),
         FramePhase::PlayerController if !*control => return false,
         _ => {
@@ -542,7 +543,7 @@ mod tests {
         fn report_limits(&mut self, _messages: Vec<String>) {
             self.hooks.push("limits");
         }
-        fn update_audio(&mut self) {
+        fn update_audio(&mut self, _dt: f32) {
             self.hooks.push("audio");
         }
         fn step_swarms(&mut self, dt: f32) {

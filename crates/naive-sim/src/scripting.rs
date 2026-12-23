@@ -3,7 +3,7 @@
 
 mod animation;
 mod audio;
-pub use audio::{AudioBackend, SilentAudio};
+pub use audio::{sanitize_pan, sanitize_pitch, AudioBackend, PlayedSfx, SilentAudio};
 mod base;
 mod camera;
 mod entity;
